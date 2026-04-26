@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, FolderKanban, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Eye, History, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
@@ -85,7 +85,7 @@ export default function LoginPage() {
                   Vanitech
                 </p>
                 <div>
-                  <p className="text-xl font-semibold text-white sm:text-2xl">PECS Workspace</p>
+                  <p className="text-xl font-semibold text-white sm:text-2xl">Vanium</p>
                   <p className="text-sm text-white/58">Secure user workspace</p>
                 </div>
               </div>
@@ -93,42 +93,55 @@ export default function LoginPage() {
 
             <div className="max-w-md space-y-5">
               <span className="inline-flex rounded-full border border-orange-300/20 bg-orange-400/12 px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-orange-300">
-                User Experience
+                Trusted Access
               </span>
               <h1 className="text-4xl font-semibold tracking-tight sm:text-[2.7rem]">
-                A calmer front door into your PECS work.
+                Built for teams that need control and clarity.
               </h1>
               <p className="text-sm leading-7 text-white/68 sm:text-base">
-                Sign in to start at Home, then move into storage, rooms, shared work, and activity when
-                you need them.
+                Vanium provides secure storage for teams and organizations with controlled access,
+                activity tracking, and encrypted connections in transit. Built for document control.
               </p>
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-[1.6rem] border border-white/10 bg-white/6 p-4">
               <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-orange-300/90">
-                Dashboard First
+                Controlled Access
               </p>
               <div className="mt-3 flex items-center gap-2 text-sm font-medium text-white">
-                <Sparkles className="size-4 text-orange-300" />
-                Home before deep workflows
+                <ShieldCheck className="size-4 text-orange-300" />
+                Roles and permissions
               </div>
               <p className="mt-2 text-sm leading-6 text-white/60">
-                Start from Home before jumping into deeper workflows.
+                Keep files available to the right people with workspace-level access control.
               </p>
             </div>
 
             <div className="rounded-[1.6rem] border border-white/10 bg-white/6 p-4">
               <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-orange-300/90">
-                Secure Access
+                Activity History
               </p>
               <div className="mt-3 flex items-center gap-2 text-sm font-medium text-white">
-                <FolderKanban className="size-4 text-orange-300" />
-                Built for everyday flow
+                <History className="size-4 text-orange-300" />
+                Activity tracking
               </div>
               <p className="mt-2 text-sm leading-6 text-white/60">
-                Move through Home, Storage, Rooms, and Shared Work from one clear entry point.
+                Review upload, rename, and delete events with clear historical visibility.
+              </p>
+            </div>
+
+            <div className="rounded-[1.6rem] border border-white/10 bg-white/6 p-4 sm:col-span-3 lg:col-span-1">
+              <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-orange-300/90">
+                Secure File Preview
+              </p>
+              <div className="mt-3 flex items-center gap-2 text-sm font-medium text-white">
+                <Eye className="size-4 text-orange-300" />
+                In-app preview
+              </div>
+              <p className="mt-2 text-sm leading-6 text-white/60">
+                Preview supported files inside Vanium over encrypted connections in transit.
               </p>
             </div>
           </div>
@@ -138,12 +151,12 @@ export default function LoginPage() {
           <form className="w-full space-y-6" onSubmit={handleSubmit}>
             <div className="space-y-3">
               <p className="text-[0.72rem] font-semibold uppercase tracking-[0.3em] text-orange-300">
-                Workspace Access
+                Account Access
               </p>
               <div className="space-y-2">
-                <h2 className="text-3xl font-semibold tracking-tight text-white">Sign in to PECS Workspace</h2>
+                <h2 className="text-3xl font-semibold tracking-tight text-white">Sign in to Vanium</h2>
                 <p className="text-sm leading-6 text-slate-300">
-                  Use your PECS account to continue your workspace.
+                  Continue to your secure workspace for files, teams, and document control.
                 </p>
               </div>
             </div>
@@ -192,7 +205,7 @@ export default function LoginPage() {
             </Button>
 
             <p className="text-center text-sm text-slate-300">
-              New to PECS?{" "}
+              New to Vanium?{" "}
               <Link className="font-semibold text-orange-200 hover:text-orange-100" href="/register">
                 Create an account
               </Link>
@@ -225,10 +238,11 @@ export default function LoginPage() {
             <div className="rounded-[1.35rem] border border-white/8 bg-white/4 px-4 py-3 text-sm leading-6 text-slate-300">
               <div className="flex items-center gap-2 text-slate-100">
                 <ShieldCheck className="size-4 text-orange-200" />
-                Secure session
+                Secure sign-in session
               </div>
               <p className="mt-2">
-                You stay signed in on this device. If your session expires, PECS will return you here.
+                Your connection is encrypted in transit while signing in and using Vanium.
+                If your session expires, Vanium returns you here.
               </p>
             </div>
           </form>
