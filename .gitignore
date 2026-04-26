@@ -1,0 +1,20 @@
+
+# Python virtual environments
+.venv/
+venv/
+*/.venv/
+*/venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+.next/
+
+# Logs/env
+*.log
+.env
+.env.*
+!.env.example
