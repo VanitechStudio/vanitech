@@ -7,7 +7,7 @@ from app.connectors.dummy_connector import DummyConnector
 from app.connectors.registry import get_connector
 from app.core.config import settings
 from app.models.product import Product
-from app.models.tenant import Tenant
+from app.models.tenant import Tenant, TenantProvisionStatus
 from app.services.audit_service import log_audit_event
 from app.services.tenant_service import (
     TenantNotFoundError,
@@ -345,6 +345,61 @@ def provision_tenant_flow(
         raise OrchestrationNotFoundError("Product not found")
 
     connector_type = ((product.connector_type or "dummy").strip().lower()) or "dummy"
+    if tenant.provision_status == TenantProvisionStatus.active:
+        _log_provision_step(
+            step="already_active",
+            tenant_id=tenant.id,
+            product_id=product.id,
+            product_code=product.code,
+            tenant_slug=tenant.slug,
+            connector_type=connector_type,
+            note="Skipping provisioning because tenant is already active.",
+        )
+        connector_result = {
+            "status": "ok",
+            "mode": "idempotent_skip",
+            "connector_call": "skipped",
+            "reason": "tenant_already_provisioned",
+        }
+        try:
+            _log_orchestration_event(
+                db,
+                action="tenant_orchestration_skipped",
+                tenant_id=tenant.id,
+                product_id=product.id,
+                product_code=product.code,
+                connector_type=connector_type,
+                provision_status=getattr(
+                    tenant.provision_status,
+                    "value",
+                    str(tenant.provision_status),
+                ),
+                tenant_slug=tenant.slug,
+                provisioning_step="already_active",
+                actor_user_id=actor_user_id,
+                ip_address=ip_address,
+                user_agent=user_agent,
+                connector_result_status=str(connector_result.get("status", "ok")),
+            )
+        except Exception:
+            db.rollback()
+            raise
+
+        return _result_payload(
+            tenant_id=tenant.id,
+            product_id=product.id,
+            product_code=product.code,
+            connector_type=connector_type,
+            provision_status=getattr(
+                tenant.provision_status,
+                "value",
+                str(tenant.provision_status),
+            ),
+            status="success",
+            message="Tenant is already provisioned.",
+            connector_result=connector_result,
+        )
+
     _log_provision_step(
         step="context_loaded",
         tenant_id=tenant.id,

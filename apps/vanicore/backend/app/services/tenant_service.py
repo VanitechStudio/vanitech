@@ -104,13 +104,25 @@ def create_tenant(
         )
         raise TenantConflictError("Tenant slug already exists for this product")
 
+    initial_status = payload.status
+    if initial_status == TenantStatus.active:
+        logger.info(
+            "tenant_create step=normalize_initial_status product_id=%s tenant_slug=%s requested_status=%s applied_status=%s",
+            normalized_product_id,
+            normalized_slug,
+            payload.status.value,
+            TenantStatus.pending.value,
+        )
+        initial_status = TenantStatus.pending
+
     tenant = Tenant(
         product_id=normalized_product_id,
         name=normalized_name,
         slug=normalized_slug,
         subdomain=normalized_subdomain,
-        status=payload.status,
+        status=initial_status,
         plan=payload.plan,
+        quota_bytes=max(0, int(payload.quota_bytes)),
         provision_status=TenantProvisionStatus.pending,
     )
 

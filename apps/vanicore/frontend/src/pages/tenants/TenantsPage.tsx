@@ -317,7 +317,7 @@ export default function TenantsPage() {
     setIsCreatingTenant(true);
 
     try {
-      await createTenant({
+      const createdTenant = await createTenant({
         name: normalizedName,
         product_id: selectedProductId,
         slug: normalizedSlug,
@@ -325,7 +325,19 @@ export default function TenantsPage() {
         plan: tenantPlan,
       });
 
-      toast.success("Tenant created");
+      const provisionStatus = createdTenant.provision_status.toLowerCase();
+      if (provisionStatus === "active") {
+        toast.success("Tenant created and provisioned automatically.");
+      } else if (provisionStatus === "failed") {
+        toast.error(
+          "Tenant created, but auto-provisioning failed. Retry from Orchestration."
+        );
+      } else if (provisionStatus === "provisioning") {
+        toast.success("Tenant created. Auto-provisioning is running.");
+      } else {
+        toast.success("Tenant created. Auto-provisioning is pending.");
+      }
+
       setIsCreateModalOpen(false);
       setTenantName("");
       setTenantSlug("");

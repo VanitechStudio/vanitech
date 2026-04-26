@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Enum as SqlEnum, ForeignKey, String, UniqueConstraint
+from sqlalchemy import BigInteger, DateTime, Enum as SqlEnum, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -61,6 +61,11 @@ class Tenant(Base):
         SqlEnum(TenantPlan, name="tenant_plan_enum"),
         nullable=False,
         default=TenantPlan.trial,
+    )
+    quota_bytes: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        default=0,
     )
     provision_status: Mapped[TenantProvisionStatus] = mapped_column(
         SqlEnum(TenantProvisionStatus, name="tenant_provision_status_enum"),
