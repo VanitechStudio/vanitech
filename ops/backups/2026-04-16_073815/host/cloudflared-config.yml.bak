@@ -1,0 +1,13 @@
+tunnel: ed9f765f-dbf4-4987-8d8d-902f36f4f740
+credentials-file: /etc/cloudflared/ed9f765f-dbf4-4987-8d8d-902f36f4f740.json
+
+ingress:
+  - hostname: api.vanitech.pro
+    service: http://127.0.0.1:8001
+  - hostname: admin.vanitech.pro
+    service: http://127.0.0.1:3000
+  # Reserved for the future PECS frontend system. Enable only after a local
+  # service is deployed and listening on the chosen localhost port.
+  - hostname: pecs.vanitech.pro
+    service: http://127.0.0.1:3001
+  - service: http_status:404

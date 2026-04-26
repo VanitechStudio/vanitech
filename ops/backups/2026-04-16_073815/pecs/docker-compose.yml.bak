@@ -1,0 +1,67 @@
+services:
+  pecs-backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: pecs-backend
+    restart: unless-stopped
+    init: true
+    env_file:
+      - ../backend/.env
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - pecs_backend_data:/app/data
+    depends_on:
+      pecs-minio:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5).read()",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  pecs-minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    container_name: pecs-minio
+    restart: unless-stopped
+    init: true
+    env_file:
+      - ../backend/.env
+    command: server /data --console-address ":9001"
+    ports:
+      - "127.0.0.1:9002:9000"
+      - "127.0.0.1:9003:9001"
+    volumes:
+      - pecs_minio_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null || wget -q -O /dev/null http://127.0.0.1:9000/minio/health/live",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pecs_backend_data:
+  pecs_minio_data:

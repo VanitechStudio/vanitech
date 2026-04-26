@@ -1,0 +1,15 @@
+==== NODE ====
+ID                            HOSTNAME      STATUS    AVAILABILITY   MANAGER STATUS   ENGINE VERSION
+d8d7lk57yfpnws5cirqj8d62w *   master-vlab   Ready     Active         Leader           29.4.1
+\n==== NETWORK ====
+NETWORK ID     NAME                DRIVER    SCOPE
+ef1413f19aac   bridge              bridge    local
+f18c6f1f7e99   docker_gwbridge     bridge    local
+61e299f942ed   host                host      local
+def20dc73ebd   infra_default       bridge    local
+92dt42zlcyom   ingress             overlay   swarm
+0903a8340770   none                null      local
+u7aa9mk5ms0i   vanicore-net        overlay   swarm
+1k69b4f9rjak   vanitech-internal   overlay   swarm
+\n==== SERVICE ====
+ID        NAME      MODE      REPLICAS   IMAGE     PORTS

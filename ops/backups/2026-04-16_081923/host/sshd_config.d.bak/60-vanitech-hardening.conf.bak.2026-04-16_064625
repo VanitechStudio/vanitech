@@ -1,0 +1,7 @@
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+MaxAuthTries 4
+LoginGraceTime 30
+X11Forwarding no

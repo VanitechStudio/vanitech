@@ -1,0 +1,7 @@
+tunnel: mfh-backend
+credentials-file: /home/vawriel/.cloudflared/e664eadb-e8e6-48f5-a9b8-91632a8b0831.json
+
+ingress:
+  - hostname: api.vanitech.pro
+    service: http://localhost:8000
+  - service: http_status:404

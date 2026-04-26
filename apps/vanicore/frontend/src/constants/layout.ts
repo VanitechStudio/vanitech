@@ -1,0 +1,2 @@
+export const SIDEBAR_COMPACT_WIDTH = 80;
+export const SIDEBAR_EXPANDED_WIDTH = 300;

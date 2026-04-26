@@ -1,0 +1,24 @@
+[Unit]
+Description=PECS Admin UI
+
+[Service]
+Type=simple
+WorkingDirectory=/home/vawriel/vanitech/pecs-admin/pecs-admin-ui
+Environment=NODE_ENV=production
+Environment=HOSTNAME=127.0.0.1
+Environment=PORT=3000
+EnvironmentFile=-/home/vawriel/vanitech/pecs-admin/pecs-admin-ui/.env.local
+ExecStartPre=/usr/bin/test -d /home/vawriel/vanitech/pecs-admin/pecs-admin-ui/.next
+ExecStart=/home/vawriel/vanitech/pecs-admin/pecs-admin-ui/node_modules/.bin/next start --hostname 127.0.0.1 --port 3000
+Restart=always
+RestartSec=5
+TimeoutStartSec=30
+TimeoutStopSec=20
+KillSignal=SIGINT
+NoNewPrivileges=true
+PrivateTmp=true
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

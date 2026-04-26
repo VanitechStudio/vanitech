@@ -1,0 +1,12 @@
+Backup timestamp: 2026-04-16_081923
+Host: master-vlab
+User: vawriel
+
+Included:
+- PECS docker compose
+- PECS backend env (if readable)
+- SSH config
+- SSH include dir
+- UFW config
+- cloudflared config (if present)
+- fail2ban jail.local (if present)

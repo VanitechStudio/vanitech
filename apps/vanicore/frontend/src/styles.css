@@ -1,0 +1,194 @@
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+#root {
+  --accent: #ff7a00;
+  --color-bg-main: #0d0d0d;
+  --color-bg-sidebar: #111111;
+  --color-bg-card: #1a1a1a;
+  --color-bg-hover: #222222;
+  --color-border: #2a2a2a;
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #a6a6a6;
+  --color-accent-soft: rgba(255, 122, 0, 0.2);
+  --font-size-base: 15px;
+  --font-size-density-factor: 1;
+  --ui-scale-factor: 1;
+  --page-padding-x: 28px;
+  --page-padding-y: 28px;
+  --section-gap: 26px;
+  --card-gap: 22px;
+  --card-padding: 26px;
+  --stat-card-padding: 32px;
+  --card-radius: 18px;
+  --card-shadow: 0 18px 34px -26px rgba(0, 0, 0, 0.8),
+    0 12px 18px -18px rgba(0, 0, 0, 0.72);
+  --topbar-height: 70px;
+  --sidebar-item-gap: 8px;
+  --sidebar-item-padding-x: 14px;
+  --sidebar-item-padding-y: 11px;
+  --sidebar-icon-size: 34px;
+  --table-cell-padding-y: 12px;
+  --table-cell-padding-x: 16px;
+  --chart-height: 18rem;
+}
+
+:root[data-theme="dark"],
+#root[data-theme="dark"] {
+  --color-bg-main: #0d0d0d;
+  --color-bg-sidebar: #111111;
+  --color-bg-card: #1a1a1a;
+  --color-bg-hover: #222222;
+  --color-border: #2a2a2a;
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #a6a6a6;
+  --color-accent-soft: rgba(255, 122, 0, 0.2);
+  --card-shadow: 0 18px 34px -26px rgba(0, 0, 0, 0.8),
+    0 12px 18px -18px rgba(0, 0, 0, 0.72);
+}
+
+:root[data-theme="light"],
+#root[data-theme="light"] {
+  --color-bg-main: #f7f7f8;
+  --color-bg-sidebar: #ffffff;
+  --color-bg-card: #ffffff;
+  --color-bg-hover: #f1f1f2;
+  --color-border: #e5e5e5;
+  --color-text-primary: #111111;
+  --color-text-secondary: #666666;
+  --color-accent-soft: rgba(255, 122, 0, 0.12);
+  --card-shadow: 0 20px 40px -30px rgba(15, 23, 42, 0.28),
+    0 10px 20px -18px rgba(15, 23, 42, 0.2);
+}
+
+:root[data-density="compact"],
+#root[data-density="compact"] {
+  --font-size-density-factor: 0.94;
+  --page-padding-x: 24px;
+  --page-padding-y: 22px;
+  --section-gap: 17px;
+  --card-gap: 13px;
+  --card-padding: 19px;
+  --stat-card-padding: 24px;
+  --card-radius: 15px;
+  --sidebar-item-gap: 6px;
+  --sidebar-item-padding-x: 10px;
+  --sidebar-item-padding-y: 8px;
+  --sidebar-icon-size: 30px;
+  --table-cell-padding-y: 8px;
+  --table-cell-padding-x: 12px;
+  --chart-height: 15.5rem;
+}
+
+:root[data-density="comfortable"],
+#root[data-density="comfortable"] {
+  --font-size-density-factor: 1;
+  --page-padding-x: 28px;
+  --page-padding-y: 28px;
+  --section-gap: 26px;
+  --card-gap: 22px;
+  --card-padding: 26px;
+  --stat-card-padding: 32px;
+  --card-radius: 18px;
+  --sidebar-item-gap: 8px;
+  --sidebar-item-padding-x: 14px;
+  --sidebar-item-padding-y: 11px;
+  --sidebar-icon-size: 34px;
+  --table-cell-padding-y: 12px;
+  --table-cell-padding-x: 16px;
+  --chart-height: 18rem;
+}
+
+:root[data-density="spacious"],
+#root[data-density="spacious"] {
+  --font-size-density-factor: 1.06;
+  --page-padding-x: 32px;
+  --page-padding-y: 32px;
+  --section-gap: 34px;
+  --card-gap: 28px;
+  --card-padding: 34px;
+  --stat-card-padding: 40px;
+  --card-radius: 22px;
+  --sidebar-item-gap: 11px;
+  --sidebar-item-padding-x: 16px;
+  --sidebar-item-padding-y: 14px;
+  --sidebar-icon-size: 38px;
+  --table-cell-padding-y: 16px;
+  --table-cell-padding-x: 20px;
+  --chart-height: 21rem;
+}
+
+:root[data-font-size="small"],
+#root[data-font-size="small"] {
+  --font-size-base: 13px;
+}
+
+:root[data-font-size="medium"],
+#root[data-font-size="medium"] {
+  --font-size-base: 15px;
+}
+
+:root[data-font-size="large"],
+#root[data-font-size="large"] {
+  --font-size-base: 17px;
+}
+
+:root[data-ui-scale="90"],
+#root[data-ui-scale="90"] {
+  --ui-scale-factor: 0.9;
+}
+
+:root[data-ui-scale="100"],
+#root[data-ui-scale="100"] {
+  --ui-scale-factor: 1;
+}
+
+:root[data-ui-scale="110"],
+#root[data-ui-scale="110"] {
+  --ui-scale-factor: 1.1;
+}
+
+:root[data-ui-scale="120"],
+#root[data-ui-scale="120"] {
+  --ui-scale-factor: 1.2;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+html {
+  font-size: calc(16px * var(--ui-scale-factor));
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-bg-main);
+  color: var(--color-text-primary);
+  font-family: "Manrope", "Avenir Next", "Segoe UI", sans-serif;
+  font-size: calc(var(--font-size-base) * var(--font-size-density-factor));
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+}
