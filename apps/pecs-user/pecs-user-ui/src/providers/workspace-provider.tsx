@@ -11,18 +11,27 @@ import {
 } from "react";
 
 import { ApiError, getMyWorkspaces, getStorageUsage, getWorkspaceSummary } from "@/lib/api";
-import type { WorkspaceItem, WorkspaceSummaryResponse } from "@/lib/types";
+import type { Plan, WorkspaceItem, WorkspaceSummaryResponse } from "@/lib/types";
 import { getSelectedWorkspace, rememberSelectedWorkspace } from "@/lib/workspace";
 
 
 interface WorkspaceContextValue {
+  isWriteBlocked: boolean;
+  isQuotaExceeded: boolean;
+  isReadOnly: boolean;
+  isSuspended: boolean;
   loading: boolean;
   loadingSummary: boolean;
+  plan: Plan | null;
+  quota: { storageBytes: number };
   selectedWorkspace: WorkspaceItem | null;
   selectedWorkspaceId: string | null;
   setSelectedWorkspaceId: (workspaceId: string) => void;
+  status: string | null;
   summary: WorkspaceSummaryResponse | null;
   summaryError: string | null;
+  usage: { usedBytes: number; quotaBytes: number; percent: number };
+  writeBlockReason: string | null;
   workspaces: WorkspaceItem[];
   workspacesError: string | null;
   refreshSummary: () => Promise<void>;
@@ -70,6 +79,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     () => workspaces.find((workspace) => workspace.id === selectedWorkspaceId) ?? null,
     [selectedWorkspaceId, workspaces],
   );
+  const status = summary?.workspace?.status ?? selectedWorkspace?.status ?? null;
+  const normalizedWorkspaceStatus = (status ?? "").toLowerCase();
+  const isSuspended = ["disabled", "suspended", "expired", "archived", "inactive"].includes(normalizedWorkspaceStatus);
+  const usedBytes = Number(summary?.storage_used_bytes ?? selectedWorkspace?.storage_used_bytes ?? 0);
+  const quotaBytes = Number(summary?.storage_quota_bytes ?? selectedWorkspace?.storage_quota_bytes ?? 0);
+  const percent = quotaBytes > 0 ? Math.min(100, Math.round((usedBytes / quotaBytes) * 100)) : 0;
+  const plan = (summary?.plan ?? selectedWorkspace?.plan ?? null) as Plan | null;
+  const quota = { storageBytes: Math.max(0, quotaBytes) };
+  const usage = {
+    usedBytes: Math.max(0, usedBytes),
+    quotaBytes: Math.max(0, quotaBytes),
+    percent,
+  };
+  const isQuotaExceeded = usage.quotaBytes > 0 && usage.usedBytes >= usage.quotaBytes;
+  const isReadOnly = isSuspended;
+  const isWriteBlocked = isReadOnly || isQuotaExceeded;
+  const writeBlockReason = isReadOnly
+    ? "This workspace is read-only because tenant access is suspended."
+    : isQuotaExceeded
+      ? "Storage quota exceeded."
+      : null;
 
   const setSelectedWorkspaceId = useCallback(
     (workspaceId: string) => {
@@ -167,28 +197,46 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<WorkspaceContextValue>(
     () => ({
+      isWriteBlocked,
+      isQuotaExceeded,
+      isReadOnly,
+      isSuspended,
       loading,
       loadingSummary,
+      plan,
+      quota,
       selectedWorkspace,
       selectedWorkspaceId,
       setSelectedWorkspaceId,
+      status,
       summary,
       summaryError,
+      usage,
+      writeBlockReason,
       workspaces,
       workspacesError,
       refreshSummary,
       refreshWorkspaces,
     }),
     [
+      isWriteBlocked,
+      isQuotaExceeded,
+      isReadOnly,
+      isSuspended,
       loading,
       loadingSummary,
+      plan,
+      quota,
       refreshSummary,
       refreshWorkspaces,
       selectedWorkspace,
       selectedWorkspaceId,
       setSelectedWorkspaceId,
+      status,
       summary,
       summaryError,
+      usage,
+      writeBlockReason,
       workspaces,
       workspacesError,
     ],

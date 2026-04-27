@@ -83,6 +83,17 @@
   --sidebar-ring: rgba(249, 115, 22, 0.3);
 }
 
+@keyframes vanium-page-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.995);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -90,6 +101,7 @@
 
   html {
     @apply font-sans;
+    scroll-behavior: smooth;
   }
 
   body {
@@ -132,5 +144,14 @@
 
   ::-webkit-scrollbar-thumb:hover {
     background: rgba(249, 115, 22, 0.42);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

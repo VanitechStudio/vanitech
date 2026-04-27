@@ -16,17 +16,17 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PECS Workspace | Vanitech",
-  description: "PECS user workspace for storage, rooms, and shared activity.",
+  title: "Vanium | Vanitech",
+  description: "Vanium user workspace for files, teams, and shared activity.",
   icons: {
-    apple: "/branding/pecs-logo-icon.png",
+    apple: "/branding/Vanium_Icon%20Only.png",
     icon: [
       {
         type: "image/png",
-        url: "/branding/pecs-logo-icon.png",
+        url: "/branding/Vanium_Icon%20Only.png",
       },
     ],
-    shortcut: "/branding/pecs-logo-icon.png",
+    shortcut: "/branding/Vanium_Icon%20Only.png",
   },
 };
 

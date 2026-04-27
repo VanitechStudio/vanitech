@@ -93,7 +93,7 @@ export default function RegisterPage() {
                   Vanitech
                 </p>
                 <div>
-                  <p className="text-xl font-semibold text-white sm:text-2xl">PECS Workspace</p>
+                  <p className="text-xl font-semibold text-white sm:text-2xl">Vanium</p>
                   <p className="text-sm text-white/58">Public alpha registration</p>
                 </div>
               </div>
@@ -104,7 +104,7 @@ export default function RegisterPage() {
                 Create Account
               </span>
               <h1 className="text-4xl font-semibold tracking-tight sm:text-[2.7rem]">
-                Join PECS and verify your email in one clean flow.
+                Join Vanium and verify your email in one clean flow.
               </h1>
               <p className="text-sm leading-7 text-white/68 sm:text-base">
                 Start with your account, verify your email, then open your workspace home.
@@ -135,7 +135,7 @@ export default function RegisterPage() {
                 Calm onboarding
               </div>
               <p className="mt-2 text-sm leading-6 text-white/60">
-                Verify once, then continue directly into your PECS home.
+                Verify once, then continue directly into Vanium Home.
               </p>
             </div>
           </div>
@@ -150,7 +150,7 @@ export default function RegisterPage() {
                     New Account
                   </p>
                   <div className="space-y-2">
-                    <h2 className="text-3xl font-semibold tracking-tight text-white">Create your PECS account</h2>
+                    <h2 className="text-3xl font-semibold tracking-tight text-white">Create your Vanium account</h2>
                     <p className="text-sm leading-6 text-slate-300">
                       Use your name, email, and password to begin.
                     </p>

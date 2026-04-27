@@ -151,11 +151,15 @@ export interface EntitySummary {
   name: string;
   type: EntityType;
   object_name?: string | null;
+  mime_type?: string | null;
+  size_bytes?: number | null;
   parent_id?: string | null;
   room_id?: string | null;
   workspace_id?: string | null;
   approval_status?: ApprovalStatus | null;
   deleted_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
   created_by?: string | null;
   created_by_user?: AdminUser | null;
   room?: RoomReference | null;

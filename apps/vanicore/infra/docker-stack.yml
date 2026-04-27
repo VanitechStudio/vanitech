@@ -1,0 +1,93 @@
+# Swarm-ready template for future deployment.
+# Build and push images first, then deploy with:
+# docker stack deploy -c docker-stack.yml vanicore
+services:
+  vanicore-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vanicore}
+      POSTGRES_USER: ${POSTGRES_USER:-vanicore}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    ports:
+      - target: 5432
+        published: ${POSTGRES_PORT:-5434}
+        protocol: tcp
+        mode: ingress
+    volumes:
+      - vanicore_postgres_data:/var/lib/postgresql/data
+    networks:
+      - vanicore_overlay
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+        max_attempts: 5
+      # Update for your cluster topology if needed.
+      placement:
+        constraints:
+          - node.role == manager
+
+  vanicore-backend:
+    image: vanicore/backend:latest
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://vanicore:change-me@vanicore-postgres:5432/vanicore}
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://192.168.1.20:3100,https://vanicore.vanitech.pro}
+      PECS_CONNECTOR_API_KEY: ${PECS_CONNECTOR_API_KEY:-}
+      PECS_CONNECTOR_PRODUCT_CODE: ${PECS_CONNECTOR_PRODUCT_CODE:-PECS}
+      PECS_CONNECTOR_TIMEOUT_SECONDS: ${PECS_CONNECTOR_TIMEOUT_SECONDS:-10}
+    ports:
+      - target: 8000
+        published: ${BACKEND_PORT:-8101}
+        protocol: tcp
+        mode: ingress
+    networks:
+      - vanicore_overlay
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+        max_attempts: 5
+      # Example:
+      # placement:
+      #   constraints:
+      #     - node.labels.vanicore == true
+
+  vanicore-frontend:
+    image: vanicore/frontend:latest
+    environment:
+      FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-https://vanicore.vanitech.pro}
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://127.0.0.1:8101}
+    ports:
+      - target: 4173
+        published: ${FRONTEND_PORT:-3100}
+        protocol: tcp
+        mode: ingress
+    networks:
+      - vanicore_overlay
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+        max_attempts: 5
+      # Example:
+      # placement:
+      #   constraints:
+      #     - node.labels.vanicore == true
+
+# Add Docker secrets/configs here before production deployment.
+# secrets:
+#   vanicore_secret_key:
+#     external: true
+
+volumes:
+  vanicore_postgres_data:
+    name: vanicore_postgres_data
+
+networks:
+  vanicore_overlay:
+    name: vanicore_overlay
+    driver: overlay
+    attachable: true

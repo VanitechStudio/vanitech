@@ -144,6 +144,70 @@ def _log_auto_provision_event(
         )
 
 
+def _log_tenant_lifecycle_event(
+    db: Session,
+    *,
+    action: str,
+    tenant_id: str,
+    actor_user_id: str,
+    product_id: str,
+    connector_type: str,
+    connector_request_id: str | None = None,
+    previous_status: str | None = None,
+    new_status: str | None = None,
+    previous_plan: str | None = None,
+    new_plan: str | None = None,
+    previous_quota_bytes: int | None = None,
+    new_quota_bytes: int | None = None,
+    error_message: str | None = None,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+) -> None:
+    metadata: dict[str, str | int] = {
+        "tenant_id": tenant_id,
+        "product_id": product_id,
+        "connector_type": connector_type,
+    }
+    if connector_request_id:
+        metadata["connector_request_id"] = connector_request_id
+    if previous_status:
+        metadata["previous_status"] = previous_status
+    if new_status:
+        metadata["new_status"] = new_status
+    if previous_plan:
+        metadata["previous_plan"] = previous_plan
+    if new_plan:
+        metadata["new_plan"] = new_plan
+    if previous_quota_bytes is not None:
+        metadata["previous_quota_bytes"] = int(previous_quota_bytes)
+    if new_quota_bytes is not None:
+        metadata["new_quota_bytes"] = int(new_quota_bytes)
+    if error_message:
+        metadata["error"] = error_message
+
+    try:
+        log_audit_event(
+            db,
+            actor_user_id=actor_user_id,
+            action=action,
+            resource_type="tenant",
+            resource_id=tenant_id,
+            metadata=metadata,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.warning(
+            "tenant_lifecycle_audit step=failed action=%s tenant_id=%s error=%s",
+            action,
+            tenant_id,
+            exc,
+            exc_info=True,
+        )
+
+
 @router.post("", response_model=TenantRead, status_code=status.HTTP_201_CREATED)
 def create_tenant(
     payload: TenantCreate,
@@ -421,6 +485,23 @@ def update_tenant_plan_quota(
         "plan": _normalize_plan_for_payload(target_plan),
         "quota": {"storage_bytes": target_quota_bytes},
     }
+    client_ip = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+    _log_tenant_lifecycle_event(
+        db,
+        action="tenant_plan_update_started",
+        tenant_id=tenant.id,
+        actor_user_id=current_user.id,
+        product_id=tenant.product_id,
+        connector_type=connector_type,
+        connector_request_id=connector_request_id,
+        previous_plan=_normalize_plan_for_payload(previous_plan),
+        new_plan=_normalize_plan_for_payload(target_plan),
+        previous_quota_bytes=previous_quota_bytes,
+        new_quota_bytes=target_quota_bytes,
+        ip_address=client_ip,
+        user_agent=user_agent,
+    )
 
     try:
         connector.update_plan(
@@ -430,6 +511,22 @@ def update_tenant_plan_quota(
         )
     except Exception as exc:
         db.rollback()
+        _log_tenant_lifecycle_event(
+            db,
+            action="tenant_plan_update_failed",
+            tenant_id=tenant.id,
+            actor_user_id=current_user.id,
+            product_id=tenant.product_id,
+            connector_type=connector_type,
+            connector_request_id=connector_request_id,
+            previous_plan=_normalize_plan_for_payload(previous_plan),
+            new_plan=_normalize_plan_for_payload(target_plan),
+            previous_quota_bytes=previous_quota_bytes,
+            new_quota_bytes=target_quota_bytes,
+            error_message=str(exc),
+            ip_address=client_ip,
+            user_agent=user_agent,
+        )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Tenant plan sync to product failed: {exc}",
@@ -453,15 +550,46 @@ def update_tenant_plan_quota(
                 "connector_type": connector_type,
                 "connector_request_id": connector_request_id,
             },
-            ip_address=request.client.host if request.client else None,
-            user_agent=request.headers.get("user-agent"),
+            ip_address=client_ip,
+            user_agent=user_agent,
         )
         db.commit()
         db.refresh(tenant)
-    except Exception:
+    except Exception as exc:
         db.rollback()
+        _log_tenant_lifecycle_event(
+            db,
+            action="tenant_plan_update_failed",
+            tenant_id=tenant.id,
+            actor_user_id=current_user.id,
+            product_id=tenant.product_id,
+            connector_type=connector_type,
+            connector_request_id=connector_request_id,
+            previous_plan=_normalize_plan_for_payload(previous_plan),
+            new_plan=_normalize_plan_for_payload(target_plan),
+            previous_quota_bytes=previous_quota_bytes,
+            new_quota_bytes=target_quota_bytes,
+            error_message=f"database_update_failed: {exc}",
+            ip_address=client_ip,
+            user_agent=user_agent,
+        )
         raise
 
+    _log_tenant_lifecycle_event(
+        db,
+        action="tenant_plan_update_success",
+        tenant_id=tenant.id,
+        actor_user_id=current_user.id,
+        product_id=tenant.product_id,
+        connector_type=connector_type,
+        connector_request_id=connector_request_id,
+        previous_plan=_normalize_plan_for_payload(previous_plan),
+        new_plan=_normalize_plan_for_payload(tenant.plan),
+        previous_quota_bytes=previous_quota_bytes,
+        new_quota_bytes=int(tenant.quota_bytes or 0),
+        ip_address=client_ip,
+        user_agent=user_agent,
+    )
     return tenant
 
 
@@ -485,15 +613,33 @@ def update_tenant_status(
     if payload.status not in {TenantStatus.active, TenantStatus.suspended}:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="status must be either active or suspended",
+            detail="status must be either active or suspended (expired is not currently supported)",
         )
 
     product = _load_product_for_tenant(db, tenant.product_id)
     connector, connector_type = _resolve_product_connector(product)
     connector_request_id = str(uuid.uuid4())
+    client_ip = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+    previous_status = tenant.status
+    target_status = payload.status
+
+    _log_tenant_lifecycle_event(
+        db,
+        action="tenant_status_update_started",
+        tenant_id=tenant.id,
+        actor_user_id=current_user.id,
+        product_id=tenant.product_id,
+        connector_type=connector_type,
+        connector_request_id=connector_request_id,
+        previous_status=_normalize_status_for_payload(previous_status),
+        new_status=_normalize_status_for_payload(target_status),
+        ip_address=client_ip,
+        user_agent=user_agent,
+    )
 
     try:
-        if payload.status == TenantStatus.suspended:
+        if target_status == TenantStatus.suspended:
             connector.suspend_tenant(
                 tenant.id,
                 {
@@ -509,15 +655,27 @@ def update_tenant_status(
             )
     except Exception as exc:
         db.rollback()
+        _log_tenant_lifecycle_event(
+            db,
+            action="tenant_status_update_failed",
+            tenant_id=tenant.id,
+            actor_user_id=current_user.id,
+            product_id=tenant.product_id,
+            connector_type=connector_type,
+            connector_request_id=connector_request_id,
+            previous_status=_normalize_status_for_payload(previous_status),
+            new_status=_normalize_status_for_payload(target_status),
+            error_message=str(exc),
+            ip_address=client_ip,
+            user_agent=user_agent,
+        )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Tenant status sync to product failed: {exc}",
         ) from exc
 
-    previous_status = tenant.status
-
     try:
-        tenant.status = payload.status
+        tenant.status = target_status
         db.add(tenant)
         log_audit_event(
             db,
@@ -531,15 +689,42 @@ def update_tenant_status(
                 "connector_type": connector_type,
                 "connector_request_id": connector_request_id,
             },
-            ip_address=request.client.host if request.client else None,
-            user_agent=request.headers.get("user-agent"),
+            ip_address=client_ip,
+            user_agent=user_agent,
         )
         db.commit()
         db.refresh(tenant)
-    except Exception:
+    except Exception as exc:
         db.rollback()
+        _log_tenant_lifecycle_event(
+            db,
+            action="tenant_status_update_failed",
+            tenant_id=tenant.id,
+            actor_user_id=current_user.id,
+            product_id=tenant.product_id,
+            connector_type=connector_type,
+            connector_request_id=connector_request_id,
+            previous_status=_normalize_status_for_payload(previous_status),
+            new_status=_normalize_status_for_payload(target_status),
+            error_message=f"database_update_failed: {exc}",
+            ip_address=client_ip,
+            user_agent=user_agent,
+        )
         raise
 
+    _log_tenant_lifecycle_event(
+        db,
+        action="tenant_status_update_success",
+        tenant_id=tenant.id,
+        actor_user_id=current_user.id,
+        product_id=tenant.product_id,
+        connector_type=connector_type,
+        connector_request_id=connector_request_id,
+        previous_status=_normalize_status_for_payload(previous_status),
+        new_status=_normalize_status_for_payload(tenant.status),
+        ip_address=client_ip,
+        user_agent=user_agent,
+    )
     return tenant
 
 

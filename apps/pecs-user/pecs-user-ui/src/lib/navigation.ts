@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { FolderKanban, History, House, Layers3, Settings2, Trash2, Waypoints } from "lucide-react";
+import { FolderKanban, HardDrive, History, House, Layers3, Trash2, UsersRound } from "lucide-react";
 
 export interface NavItem {
   description: string;
@@ -22,44 +22,34 @@ export const dashboardNavSections: NavSection[] = [
   {
     items: [
       {
-        description: "Your workspace home with quick actions and recents.",
+        description: "Your Vanium home with quick actions and recents.",
         href: "/dashboard",
         icon: House,
         label: "Home",
       },
-    ],
-    label: "Home",
-  },
-  {
-    items: [
       {
         description: "Your files, folders, and uploads.",
         href: "/dashboard/storage",
         icon: FolderKanban,
-        label: "My Storage",
+        label: "My Files",
       },
       {
-        description: "Shared work from your team memberships.",
+        description: "Shared files and folders from your teams.",
         href: "/dashboard/shared",
         icon: Layers3,
-        label: "Shared With Me",
+        label: "Shared",
       },
       {
         description: "Team spaces, members, and collaboration.",
         href: "/dashboard/rooms",
-        icon: Waypoints,
-        label: "Team Spaces",
+        icon: UsersRound,
+        label: "Teams",
       },
-    ],
-    label: "Workspaces",
-  },
-  {
-    items: [
       {
-        description: "Your recent workspace activity.",
+        description: "Your latest activity across files and teams.",
         href: "/dashboard/activity",
         icon: History,
-        label: "Recent Activity",
+        label: "Activity",
       },
       {
         description: "Restore or permanently delete items.",
@@ -67,19 +57,14 @@ export const dashboardNavSections: NavSection[] = [
         icon: Trash2,
         label: "Trash",
       },
-    ],
-    label: "Operations",
-  },
-  {
-    items: [
       {
-        description: "Profile and workspace preferences.",
-        href: "/dashboard/settings",
-        icon: Settings2,
-        label: "Settings",
+        description: "Plan and storage quota details.",
+        href: "/dashboard/plan",
+        icon: HardDrive,
+        label: "Storage / Plan",
       },
     ],
-    label: "System",
+    label: "Main",
   },
 ];
 
@@ -87,28 +72,32 @@ export const dashboardNavItems: NavItem[] = dashboardNavSections.flatMap((sectio
 
 const routeMeta: Record<string, RouteMeta> = {
   "/dashboard": {
-    description: "Workspace home with quick actions and recent work.",
+    description: "Welcome to Vanium. Jump into files, teams, and shared work.",
     label: "Home",
   },
   "/dashboard/activity": {
-    description: "Recent actions from your workspace.",
-    label: "Recent Activity",
+    description: "Recent actions from your files and teams.",
+    label: "Activity",
+  },
+  "/dashboard/plan": {
+    description: "Your plan, quota, and storage usage.",
+    label: "Storage / Plan",
   },
   "/dashboard/rooms": {
-    description: "Browse team spaces, pin spaces, and open details.",
-    label: "Team Spaces",
+    description: "Open team spaces, pin favorites, and collaborate.",
+    label: "Teams",
   },
   "/dashboard/settings": {
-    description: "Profile, preferences, and workspace details.",
+    description: "Profile, preferences, and account details.",
     label: "Settings",
   },
   "/dashboard/shared": {
-    description: "Room-based shared workspaces.",
-    label: "Shared With Me",
+    description: "Shared files and folders from teams you can access.",
+    label: "Shared",
   },
   "/dashboard/storage": {
-    description: "Storage root, folders, and uploads.",
-    label: "My Storage",
+    description: "Browse and manage your files.",
+    label: "My Files",
   },
   "/dashboard/trash": {
     description: "Restore or permanently delete trashed items.",

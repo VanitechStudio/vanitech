@@ -15,6 +15,9 @@ export function LogoMark({
   full = false,
   tone = "dark",
 }: LogoMarkProps) {
+  const iconOnlySrc = "/branding/Vanium_Icon%20Only.png";
+  const wordmarkSrc = "/branding/Vanium_Icon%2BWordmark.png";
+
   if (full) {
     return (
       <div className={cn("flex items-center", className)}>
@@ -25,11 +28,11 @@ export function LogoMark({
           )}
         >
           <Image
-            alt="PECS Storage Entity Cloud logo"
+            alt="Vanium wordmark"
             className="h-auto w-full max-w-[19rem] rounded-[1.2rem] object-contain"
             height={1024}
             priority
-            src="/branding/pecs-logo-full.png"
+            src={wordmarkSrc}
             width={1536}
           />
         </div>
@@ -47,12 +50,12 @@ export function LogoMark({
         )}
       >
         <Image
-          alt="PECS icon"
+          alt="Vanium icon"
           className="object-cover"
           fill
           priority
           sizes={compact ? "48px" : "52px"}
-          src="/branding/pecs-logo-icon.png"
+          src={iconOnlySrc}
         />
       </div>
       {compact ? null : (
@@ -65,19 +68,19 @@ export function LogoMark({
             >
               Vanitech
             </p>
-            <div>
-              <p
-                className={cn("text-lg font-semibold", tone === "light" ? "text-white" : "text-foreground")}
-              >
-                PECS Workspace
-              </p>
+          <div>
+            <p
+              className={cn("text-lg font-semibold", tone === "light" ? "text-white" : "text-foreground")}
+            >
+              Vanium
+            </p>
             <p
               className={cn(
                 "text-xs",
                 tone === "light" ? "text-white/55" : "text-muted-foreground",
               )}
             >
-              Storage Entity Cloud Service
+              Files, teams, and shared work
             </p>
           </div>
         </div>

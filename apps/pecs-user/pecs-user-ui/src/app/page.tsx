@@ -20,11 +20,11 @@ export default function Home() {
         <LogoMark className="justify-center" compact tone="light" />
         <div className="mt-4 space-y-2 text-center">
           <p className="text-[0.68rem] font-semibold uppercase tracking-[0.28em] text-orange-300">Vanitech</p>
-          <p className="text-lg font-semibold text-white">PECS Workspace</p>
+          <p className="text-lg font-semibold text-white">Vanium</p>
         </div>
         <LoadingPanel
           className="mt-8 border-none bg-transparent px-0 py-0 shadow-none"
-          description="Restoring your PECS user workspace and routing you to the right landing page."
+          description="Restoring your Vanium session and routing you to the right page."
           title="Opening workspace"
         />
       </div>

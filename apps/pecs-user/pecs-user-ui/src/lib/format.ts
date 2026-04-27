@@ -1,19 +1,31 @@
 import type { ApprovalStatus, AuditLog, BreadcrumbItem, EntityType, Plan, RoomRole } from "@/lib/types";
 
 const planLabels: Record<string, string> = {
-  free_personal: "Free Personal",
-  trial_enterprise: "Trial Enterprise",
-  starter_enterprise: "Starter Enterprise",
-  growth_enterprise: "Growth Enterprise",
-  scale_enterprise: "Scale Enterprise",
+  free: "Free",
+  free_personal: "Free",
+  trial: "Free",
+  trial_enterprise: "Free",
+  starter: "Starter",
+  starter_enterprise: "Starter",
+  business: "Team",
+  enterprise: "Team",
+  growth_enterprise: "Team",
+  scale_enterprise: "Team",
+  team: "Team",
 };
 
 const planClasses: Record<string, string> = {
+  free: "bg-slate-100 text-slate-700",
   free_personal: "bg-slate-100 text-slate-700",
+  trial: "bg-amber-100 text-amber-800",
   trial_enterprise: "bg-amber-100 text-amber-800",
+  starter: "bg-sky-100 text-sky-800",
   starter_enterprise: "bg-sky-100 text-sky-800",
-  growth_enterprise: "bg-violet-100 text-violet-800",
-  scale_enterprise: "bg-emerald-100 text-emerald-800",
+  business: "bg-orange-100 text-orange-800",
+  growth_enterprise: "bg-orange-100 text-orange-800",
+  enterprise: "bg-orange-100 text-orange-800",
+  scale_enterprise: "bg-orange-100 text-orange-800",
+  team: "bg-orange-100 text-orange-800",
 };
 
 const actionClasses: Record<string, string> = {

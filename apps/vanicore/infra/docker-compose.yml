@@ -1,0 +1,73 @@
+name: vanicore
+
+services:
+  vanicore-postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vanicore}
+      POSTGRES_USER: ${POSTGRES_USER:-vanicore}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - vanicore_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vanicore} -d ${POSTGRES_DB:-vanicore}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vanicore_net
+
+  vanicore-backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: ../backend/.env
+        required: true
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://vanicore:change-me@vanicore-postgres:5432/vanicore}
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://192.168.1.20:3100,https://vanicore.vanitech.pro}
+      PECS_CONNECTOR_API_KEY: ${PECS_CONNECTOR_API_KEY:-}
+      PECS_CONNECTOR_PRODUCT_CODE: ${PECS_CONNECTOR_PRODUCT_CODE:-PECS}
+      PECS_CONNECTOR_TIMEOUT_SECONDS: ${PECS_CONNECTOR_TIMEOUT_SECONDS:-10}
+    depends_on:
+      vanicore-postgres:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_PORT:-8101}:8000"
+    networks:
+      - vanicore_net
+
+  vanicore-frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://127.0.0.1:8101}
+        FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-https://vanicore.vanitech.pro}
+    restart: unless-stopped
+    env_file:
+      - path: ../frontend/.env
+        required: false
+    environment:
+      FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-https://vanicore.vanitech.pro}
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://127.0.0.1:8101}
+    depends_on:
+      - vanicore-backend
+    ports:
+      - "${FRONTEND_PORT:-3100}:4173"
+    networks:
+      - vanicore_net
+
+volumes:
+  vanicore_postgres_data:
+    name: vanicore_postgres_data
+
+networks:
+  vanicore_net:
+    name: vanicore_net
+    driver: bridge

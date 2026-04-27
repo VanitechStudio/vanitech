@@ -39,7 +39,7 @@ export function FeaturePlaceholder({
         <Card>
           <CardHeader>
             <CardTitle>Live backend contract</CardTitle>
-            <CardDescription>Only verified PECS routes are surfaced in this module.</CardDescription>
+            <CardDescription>Only verified Vanium routes are surfaced in this module.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="rounded-[1.35rem] border border-black/6 bg-white/72 p-4">
@@ -88,7 +88,7 @@ export function FeaturePlaceholder({
       </div>
 
       <EmptyState
-        description="This area is intentionally staged as part of the full PECS system console, but it remains aligned to the current API instead of pretending unsupported capabilities exist."
+        description="This area is intentionally staged as part of the full Vanium console, while staying aligned to the current API."
         icon={icon}
         title={`${title} is integrated, but contract-limited`}
       />

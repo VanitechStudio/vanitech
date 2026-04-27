@@ -86,6 +86,11 @@ function getActivityIcon(item: ActivityFeedItem) {
   return Clock3;
 }
 
+function isImportantAction(action: string) {
+  const normalized = action.toLowerCase();
+  return normalized.includes("upload") || normalized.includes("delete");
+}
+
 export default function ActivityPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -147,6 +152,7 @@ export default function ActivityPage() {
   const totals = useMemo(
     () => ({
       danger: activity.filter((item) => item.severity === "danger").length,
+      important: activity.filter((item) => isImportantAction(item.action)).length,
       success: activity.filter((item) => item.severity === "success").length,
       warning: activity.filter((item) => item.severity === "warning").length,
       writes: activity.filter((item) => ["file_uploaded", "folder_created", "entity_moved", "entity_renamed"].includes(item.action)).length,
@@ -161,7 +167,13 @@ export default function ActivityPage() {
       Older: [],
     };
 
-    for (const item of activity) {
+    const sortedActivity = [...activity].sort((left, right) => {
+      const leftTime = parseApiDate(left.created_at)?.getTime() ?? 0;
+      const rightTime = parseApiDate(right.created_at)?.getTime() ?? 0;
+      return rightTime - leftTime;
+    });
+
+    for (const item of sortedActivity) {
       const parsedDate = parseApiDate(item.created_at);
       if (!parsedDate) {
         grouped.Older.push(item);
@@ -208,9 +220,9 @@ export default function ActivityPage() {
         meta={[
           { label: "Activity rows", value: String(activity.length) },
           { label: "Writes", value: String(totals.writes) },
-          { label: "Failures", value: String(totals.danger) },
+          { label: "Important", value: String(totals.important) },
         ]}
-        title="Recent Activity"
+        title="Activity"
       />
 
       <section className="relative overflow-hidden rounded-[2.1rem] border border-white/8 bg-[linear-gradient(145deg,rgba(11,22,39,0.95),rgba(9,17,30,0.9))] p-6 shadow-[0_30px_95px_-60px_rgba(8,15,30,0.95)] sm:p-8">
@@ -265,11 +277,11 @@ export default function ActivityPage() {
                 value={totals.warning + totals.danger}
               />
               <ActivitySignal
-                description="Create, upload, move, and rename actions."
+                description="Upload and delete actions that need quick attention."
                 icon={Waypoints}
-                label="Writes"
+                label="Important actions"
                 tone="orange"
-                value={totals.writes}
+                value={totals.important}
               />
               <ActivitySignal
                 description="Total rows loaded from feed."
@@ -295,14 +307,14 @@ export default function ActivityPage() {
               ) : error ? (
                 <ErrorState
                   description={error}
-                  eyebrow="Recent Activity"
+                  eyebrow="Activity"
                   onAction={() => void loadActivity()}
                   title={error.toLowerCase().includes("don't have access") ? "You don't have access to this workspace" : "Activity could not be loaded"}
                 />
               ) : activity.length === 0 ? (
                 <EmptyState
                   description="No activity yet. Upload a file or create a folder to get started."
-                  eyebrow="Recent Activity"
+                  eyebrow="Activity"
                   title="No activity yet"
                 />
               ) : (
@@ -315,13 +327,19 @@ export default function ActivityPage() {
                   return (
                     <div className="space-y-3" key={bucket}>
                       <p className="text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-                        {bucket}
+                        {bucket} • {bucketItems.length}
                       </p>
                       {bucketItems.map((item) => {
                         const Icon = getActivityIcon(item);
+                        const important = isImportantAction(item.action);
                         return (
                           <button
-                            className="w-full rounded-[1.2rem] border border-white/8 bg-black/20 px-4 py-3 text-left transition-colors hover:bg-white/8"
+                            className={cn(
+                              "w-full rounded-[1.2rem] border px-4 py-3 text-left transition-colors",
+                              important
+                                ? "border-orange-400/22 bg-[linear-gradient(170deg,rgba(249,115,22,0.14),rgba(8,13,24,0.86))] hover:bg-[linear-gradient(170deg,rgba(249,115,22,0.22),rgba(8,13,24,0.9))]"
+                                : "border-white/8 bg-black/20 hover:bg-white/8",
+                            )}
                             key={item.id}
                             onClick={() => {
                               if (!item.target.route) {
@@ -346,6 +364,7 @@ export default function ActivityPage() {
                               </div>
                               <div className="flex flex-col items-end gap-2">
                                 <Badge className={getAuditActionClassName(item.action)}>{item.action.replaceAll("_", " ")}</Badge>
+                                {important ? <Badge>Important</Badge> : null}
                                 <Badge className={severityBadgeClassName[item.severity] ?? severityBadgeClassName.info}>
                                   {item.severity}
                                 </Badge>

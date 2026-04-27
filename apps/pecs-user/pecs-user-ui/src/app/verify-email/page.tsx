@@ -133,7 +133,7 @@ function VerifyEmailPageContent() {
                   Vanitech
                 </p>
                 <div>
-                  <p className="text-xl font-semibold text-white sm:text-2xl">PECS Workspace</p>
+                  <p className="text-xl font-semibold text-white sm:text-2xl">Vanium</p>
                   <p className="text-sm text-white/58">Email verification</p>
                 </div>
               </div>
@@ -147,7 +147,7 @@ function VerifyEmailPageContent() {
                 Confirm your email to unlock your workspace.
               </h1>
               <p className="text-sm leading-7 text-white/68 sm:text-base">
-                Verification keeps PECS access secure and predictable during public alpha.
+                Verification keeps Vanium access secure and predictable during public alpha.
               </p>
             </div>
           </div>
@@ -158,7 +158,7 @@ function VerifyEmailPageContent() {
               Clean link-based verification
             </div>
             <p className="mt-2 text-sm leading-6 text-white/60">
-              Open the email link once, then continue in PECS without extra setup.
+              Open the email link once, then continue in Vanium without extra setup.
             </p>
           </div>
         </section>

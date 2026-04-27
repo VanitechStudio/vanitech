@@ -25,7 +25,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       <div className="flex min-h-screen items-center justify-center px-4">
         <LoadingPanel
           description="Preparing your workspace."
-          title="Opening PECS"
+          title="Opening Vanium"
         />
       </div>
     );

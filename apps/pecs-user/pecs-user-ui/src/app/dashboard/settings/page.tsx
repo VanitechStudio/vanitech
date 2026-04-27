@@ -219,7 +219,7 @@ export default function SettingsPage() {
                       {profile?.name ?? "Your profile"}
                     </h2>
                     <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">
-                      Keep your display name and workspace preferences up to date so PECS stays personal.
+                      Keep your display name and preferences up to date so Vanium stays personal.
                     </p>
                   </div>
                 </div>
@@ -325,7 +325,7 @@ export default function SettingsPage() {
               value={rooms.length}
             />
             <StatCard
-              description="Top-level items in My Storage."
+              description="Top-level items in My Files."
               icon={HardDrive}
               label="Root items"
               tone="sky"

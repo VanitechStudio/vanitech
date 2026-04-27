@@ -18,7 +18,7 @@ export function EmptyState({
   actionLabel,
   className,
   description,
-  eyebrow = "PECS Console",
+  eyebrow = "Vanium",
   icon: Icon = Inbox,
   onAction,
   title,
@@ -90,9 +90,9 @@ export function ErrorState({
 
 export function LoadingPanel({
   className,
-  description = "Loading the latest PECS workspace data.",
-  eyebrow = "PECS Console",
-  title = "Preparing your admin view",
+  description = "Loading your latest Vanium data.",
+  eyebrow = "Vanium",
+  title = "Preparing your space",
 }: Omit<FeedbackStateProps, "description" | "title"> & {
   description?: string;
   title?: string;

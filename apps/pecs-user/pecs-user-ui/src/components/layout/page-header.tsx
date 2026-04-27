@@ -35,7 +35,7 @@ export function PageHeader({
   badges = [],
   className,
   description,
-  eyebrow = "PECS",
+  eyebrow = "Vanium by Vanitech",
   meta = [],
   title,
 }: PageHeaderProps) {
