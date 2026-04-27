@@ -35,8 +35,12 @@ docker compose up -d
 
 Services and ports:
 - Frontend: `http://127.0.0.1:3100`
-- Backend API: `http://127.0.0.1:8101`
-- Postgres: `127.0.0.1:5434`
+- Backend API (host-only dev/harness exposure): `http://127.0.0.1:8101`
+- Postgres: internal only on Docker network (`vanitech-net`), no host port mapping by default
+
+Shared networking:
+- VaniCore and PECS Compose stacks are attached to `vanitech-net`.
+- Inter-service routing should use Docker DNS names (for example `http://pecs-backend:8000`) instead of host IPs.
 
 ## Health Checks and Smoke Tests
 Backend health:
@@ -94,6 +98,8 @@ DNS/Tunnel intent:
 Firewall reminder:
 - If accessing directly over LAN (without Tunnel), allow local access to `3100` and `8101` only as needed.
 - Cloudflare Tunnel typically does **not** require opening public inbound ports on the host.
+- Backend should remain internal/private; do not publish backend directly unless explicitly approved.
+- Detailed step-by-step guide: `ops/runbooks/vanicore-public-access.md`
 
 ## Environment Examples
 Use `apps/vanicore/infra/.env.example` as template for Compose values.
@@ -102,6 +108,7 @@ Key values for subdomain prep:
 - `FRONTEND_PUBLIC_URL=https://vanicore.vanitech.pro`
 - `VITE_API_BASE_URL=http://127.0.0.1:8101` (or your routed backend URL later)
 - `BACKEND_CORS_ORIGINS=... ,https://vanicore.vanitech.pro`
+- `PECS_INTERNAL_BASE_URL=http://pecs-backend:8000`
 
 ## Swarm Preparation (Later)
 Swarm template file:

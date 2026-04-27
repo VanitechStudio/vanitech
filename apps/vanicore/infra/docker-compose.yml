@@ -8,8 +8,6 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-vanicore}
       POSTGRES_USER: ${POSTGRES_USER:-vanicore}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
-    ports:
-      - "${POSTGRES_PORT:-5434}:5432"
     volumes:
       - vanicore_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,7 +16,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - vanicore_net
+      - vanitech-net
 
   vanicore-backend:
     build:
@@ -31,13 +29,20 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://vanicore:change-me@vanicore-postgres:5432/vanicore}
       BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://192.168.1.20:3100,https://vanicore.vanitech.pro}
+      PECS_INTERNAL_BASE_URL: ${PECS_INTERNAL_BASE_URL:-http://pecs-backend:8000}
     depends_on:
       vanicore-postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     ports:
-      - "${BACKEND_PORT:-8101}:8000"
+      # Optional local host-only exposure for CLI harnesses and local debugging.
+      - "${BACKEND_BIND_HOST:-127.0.0.1}:${BACKEND_PORT:-8101}:8000"
     networks:
-      - vanicore_net
+      - vanitech-net
 
   vanicore-frontend:
     build:
@@ -54,17 +59,21 @@ services:
       FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-https://vanicore.vanitech.pro}
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://127.0.0.1:8101}
     depends_on:
-      - vanicore-backend
+      vanicore-backend:
+        condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-3100}:4173"
+      - "${FRONTEND_BIND_HOST:-127.0.0.1}:${FRONTEND_PORT:-3100}:4173"
     networks:
-      - vanicore_net
+      - vanitech-net
 
 volumes:
   vanicore_postgres_data:
     name: vanicore_postgres_data
 
 networks:
-  vanicore_net:
-    name: vanicore_net
+  vanitech-net:
+    name: vanitech-net
+    # Swarm-ready note:
+    # Replace `driver: bridge` with `overlay` before `docker stack deploy`.
+    # Internal services should drop host port mappings in Swarm mode.
     driver: bridge

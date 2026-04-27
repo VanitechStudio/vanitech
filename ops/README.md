@@ -46,3 +46,15 @@ Optional:
 - It masks API keys in logs.
 - It requires `PECS_COMPOSE_SERVICE_NAME` explicitly and validates it before restart.
 - It checks PECS internal health (`/api/v1/internal/health`) after syncing.
+
+## Phase 7C Ops Tooling
+
+New operational scripts:
+- Backup: [`ops/backup/backup_vanitech.sh`](/home/vawriel/vanitech/ops/backup/backup_vanitech.sh)
+- Health: [`ops/health/check_vanitech_health.sh`](/home/vawriel/vanitech/ops/health/check_vanitech_health.sh)
+
+Key runbooks:
+- Restore guide: [`ops/runbooks/restore-vanitech.md`](/home/vawriel/vanitech/ops/runbooks/restore-vanitech.md)
+- Incident response: [`ops/runbooks/incident-response.md`](/home/vawriel/vanitech/ops/runbooks/incident-response.md)
+- Freeze checklist: [`ops/runbooks/vanicore-freeze-checklist.md`](/home/vawriel/vanitech/ops/runbooks/vanicore-freeze-checklist.md)
+- VaniCore public access prep: [`ops/runbooks/vanicore-public-access.md`](/home/vawriel/vanitech/ops/runbooks/vanicore-public-access.md)
