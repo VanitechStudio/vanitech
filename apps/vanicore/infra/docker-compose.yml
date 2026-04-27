@@ -31,9 +31,6 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://vanicore:change-me@vanicore-postgres:5432/vanicore}
       BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://192.168.1.20:3100,https://vanicore.vanitech.pro}
-      PECS_CONNECTOR_API_KEY: ${PECS_CONNECTOR_API_KEY:-}
-      PECS_CONNECTOR_PRODUCT_CODE: ${PECS_CONNECTOR_PRODUCT_CODE:-PECS}
-      PECS_CONNECTOR_TIMEOUT_SECONDS: ${PECS_CONNECTOR_TIMEOUT_SECONDS:-10}
     depends_on:
       vanicore-postgres:
         condition: service_healthy

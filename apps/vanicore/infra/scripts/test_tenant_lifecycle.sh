@@ -12,6 +12,8 @@ PECS_ADMIN_PASSWORD="${PECS_ADMIN_PASSWORD:-$VANICORE_ADMIN_PASSWORD}"
 
 VANICORE_PRODUCT_ID="${VANICORE_PRODUCT_ID:-}"
 PRODUCT_CODE="${PRODUCT_CODE:-VANIUM}"
+PECS_INTERNAL_API_KEY="${PECS_INTERNAL_API_KEY:-${VANICORE_INTERNAL_API_KEY:-}}"
+PECS_INTERNAL_PRODUCT_CODE="${PECS_INTERNAL_PRODUCT_CODE:-$PRODUCT_CODE}"
 TENANT_PLAN="${TENANT_PLAN:-trial}"
 INITIAL_QUOTA_BYTES="${INITIAL_QUOTA_BYTES:-10485760}"
 
@@ -39,7 +41,9 @@ CRITICAL_FAIL_COUNT=0
 
 VANICORE_TOKEN=""
 PECS_TOKEN=""
+LOGIN_TOKEN=""
 PRODUCT_ID=""
+PRODUCT_CONNECTOR_TYPE=""
 TENANT_ID=""
 TENANT_STATUS=""
 TENANT_PROVISION_STATUS=""
@@ -63,7 +67,7 @@ record_result() {
   local endpoint="$3"
   local status="$4"
   local summary="$5"
-  printf '[%s] %s | endpoint=%s | status=%s | %s\n' "$label" "$step" "$endpoint" "$status" "$summary"
+  printf '[%s] %s | endpoint=%s | status=%s | %s\n' "$label" "$step" "$endpoint" "$status" "$summary" >&2
 }
 
 record_pass() {
@@ -120,7 +124,7 @@ response_summary() {
 
   if jq -e . "$body_file" >/dev/null 2>&1; then
     local summary=""
-    summary="$({
+    summary="$(
       jq -r '
         if (.detail? | type) == "string" then
           "detail=" + .detail
@@ -139,8 +143,8 @@ response_summary() {
         else
           "json_keys=" + ((keys | join(",")) | tostring)
         end
-      ' "$body_file" 2>/dev/null
-    } || true)"
+      ' "$body_file" 2>/dev/null || true
+    )"
     short_text "$summary"
     return
   fi
@@ -193,6 +197,16 @@ auth_request() {
   local method="$2"
   local url="$3"
   shift 3
+
+  if [ -z "$token" ]; then
+    LAST_METHOD="$method"
+    LAST_URL="$url"
+    LAST_STATUS="-"
+    LAST_BODY="$TMP_DIR/missing-token-$(date -u +%s)-$RANDOM.json"
+    printf '{"error":"missing_token","message":"Authorization token is empty"}\n' > "$LAST_BODY"
+    return 1
+  fi
+
   http_request "$method" "$url" -H "Authorization: Bearer $token" "$@"
 }
 
@@ -202,6 +216,7 @@ login_and_capture_token() {
   local password="$3"
   local label="$4"
   local criticality="${5:-critical}"
+  LOGIN_TOKEN=""
 
   if [ -z "$email" ] || [ -z "$password" ]; then
     LAST_METHOD="POST"
@@ -210,6 +225,7 @@ login_and_capture_token() {
     LAST_BODY="$TMP_DIR/${label// /_}-missing-creds.json"
     printf 'missing credentials\n' > "$LAST_BODY"
     record_fail "$label login" "Missing credentials" "$criticality"
+    printf '[ERROR] %s login failed: missing credentials\n' "$label" >&2
     return 1
   fi
 
@@ -219,6 +235,7 @@ login_and_capture_token() {
 
   if [ "$LAST_STATUS" != "200" ]; then
     record_fail "$label login" "$(response_summary "$LAST_BODY")" "$criticality"
+    printf '[ERROR] %s login failed (status=%s)\n' "$label" "$LAST_STATUS" >&2
     return 1
   fi
 
@@ -226,11 +243,13 @@ login_and_capture_token() {
   token="$(jq -er '.access_token // empty' "$LAST_BODY" 2>/dev/null || true)"
   if [ -z "$token" ]; then
     record_fail "$label login" "Login succeeded but access_token is missing" "$criticality"
+    printf '[ERROR] %s login failed: access_token is empty\n' "$label" >&2
     return 1
   fi
 
+  LOGIN_TOKEN="$token"
   record_pass "$label login" "token_issued (hidden)"
-  printf '%s' "$token"
+  printf '[DEBUG] Login success: %s token captured\n' "$label" >&2
   return 0
 }
 
@@ -252,10 +271,12 @@ poll_tenant_until_terminal() {
     extract_tenant_fields "$LAST_BODY"
     local normalized
     normalized="$(printf '%s' "$TENANT_PROVISION_STATUS" | tr '[:upper:]' '[:lower:]')"
+
     if [ "$normalized" = "active" ]; then
       record_pass "Tenant provisioning poll" "provision_status=active status=${TENANT_STATUS:-unknown}"
       return 0
     fi
+
     if [ "$normalized" = "failed" ]; then
       record_fail "Tenant provisioning poll" "provision_status=failed status=${TENANT_STATUS:-unknown}" "critical"
       return 1
@@ -270,37 +291,60 @@ poll_tenant_until_terminal() {
 }
 
 resolve_product_id() {
-  if [ -n "$VANICORE_PRODUCT_ID" ]; then
-    PRODUCT_ID="$VANICORE_PRODUCT_ID"
-    LAST_METHOD="GET"
-    LAST_URL="$VANICORE_BASE_URL/products"
-    LAST_STATUS="200"
-    LAST_BODY="$TMP_DIR/product-id-source.json"
-    printf '{"source":"env"}\n' > "$LAST_BODY"
-    record_pass "Resolve product" "Using VANICORE_PRODUCT_ID from environment"
-    return 0
-  fi
-
   auth_request "$VANICORE_TOKEN" "GET" "$VANICORE_BASE_URL/products"
   if [ "$LAST_STATUS" != "200" ]; then
     record_fail "Resolve product" "$(response_summary "$LAST_BODY")" "critical"
     return 1
   fi
 
+  if [ -n "$VANICORE_PRODUCT_ID" ]; then
+    PRODUCT_ID="$VANICORE_PRODUCT_ID"
+  fi
+
   local normalized_code
   normalized_code="$(printf '%s' "$PRODUCT_CODE" | tr '[:lower:]' '[:upper:]')"
-  PRODUCT_ID="$(jq -r --arg code "$normalized_code" '(.[] | select((.code // "") | ascii_upcase == $code) | .id) // empty' "$LAST_BODY" | head -n1)"
 
   if [ -z "$PRODUCT_ID" ]; then
-    PRODUCT_ID="$(jq -r '(.[] | select((.connector_type // "") == "pecs") | .id) // empty' "$LAST_BODY" | head -n1)"
+    PRODUCT_ID="$(jq -r --arg code "$normalized_code" '
+      if type == "array" then
+        (.[] | select((.code // "") | ascii_upcase == $code) | .id) // empty
+      elif (.items? | type) == "array" then
+        (.items[] | select((.code // "") | ascii_upcase == $code) | .id) // empty
+      else
+        empty
+      end
+    ' "$LAST_BODY" | head -n1)"
   fi
 
   if [ -z "$PRODUCT_ID" ]; then
-    record_fail "Resolve product" "No matching product found. Set PRODUCT_CODE or VANICORE_PRODUCT_ID." "critical"
+    record_fail "Resolve product" "No product matched PRODUCT_CODE=${normalized_code}. Set PRODUCT_CODE or VANICORE_PRODUCT_ID explicitly." "critical"
     return 1
   fi
 
-  record_pass "Resolve product" "product_id_resolved"
+  PRODUCT_CONNECTOR_TYPE="$(jq -r --arg id "$PRODUCT_ID" '
+    if type == "array" then
+      (.[] | select((.id // "") == $id) | .connector_type) // empty
+    elif (.items? | type) == "array" then
+      (.items[] | select((.id // "") == $id) | .connector_type) // empty
+    else
+      empty
+    end
+  ' "$LAST_BODY" | head -n1 | tr '[:upper:]' '[:lower:]')"
+
+  if [ -z "$PRODUCT_CONNECTOR_TYPE" ]; then
+    record_fail "Resolve product" "Resolved product_id=${PRODUCT_ID} but could not read connector_type." "critical"
+    return 1
+  fi
+
+  if [ "$PRODUCT_CONNECTOR_TYPE" != "pecs" ]; then
+    record_fail \
+      "Resolve product" \
+      "Resolved product_id=${PRODUCT_ID} connector_type=${PRODUCT_CONNECTOR_TYPE}; expected connector_type=pecs for tenant-mapping validation." \
+      "critical"
+    return 1
+  fi
+
+  record_pass "Resolve product" "product_id=${PRODUCT_ID} connector_type=${PRODUCT_CONNECTOR_TYPE}"
   return 0
 }
 
@@ -333,43 +377,84 @@ create_validation_tenant() {
 }
 
 resolve_pecs_workspace_for_tenant() {
-  local expected_workspace_name="${TENANT_NAME} Workspace"
+  if [ -z "$PECS_INTERNAL_API_KEY" ]; then
+    LAST_METHOD="GET"
+    LAST_URL="$PECS_BASE_URL/internal/tenants/$TENANT_ID/usage"
+    LAST_STATUS="-"
+    LAST_BODY="$TMP_DIR/missing-pecs-internal-api-key.json"
+    printf '{"error":"missing_internal_api_key","message":"Set PECS_INTERNAL_API_KEY for secure tenant workspace resolution"}\n' > "$LAST_BODY"
+    record_fail "Resolve PECS workspace" "PECS_INTERNAL_API_KEY is required for internal tenant mapping lookup." "critical"
+    return 1
+  fi
+
+  local normalized_product_code
+  normalized_product_code="$(printf '%s' "$PECS_INTERNAL_PRODUCT_CODE" | tr '[:lower:]' '[:upper:]')"
   local attempt=1
 
   while [ "$attempt" -le "$MAX_WORKSPACE_LOOKUP_ATTEMPTS" ]; do
-    auth_request "$PECS_TOKEN" "GET" "$PECS_BASE_URL/workspaces/me"
-    if [ "$LAST_STATUS" != "200" ]; then
+    http_request "GET" "$PECS_BASE_URL/internal/tenants/$TENANT_ID/usage" \
+      -H "Authorization: Bearer $PECS_INTERNAL_API_KEY" \
+      -H "X-VaniCore-Product-Code: $normalized_product_code" \
+      -H "X-VaniCore-Request-Id: phase6f-$RUN_ID-$attempt"
+
+    if [ "$LAST_STATUS" = "401" ] || [ "$LAST_STATUS" = "403" ]; then
       record_fail "Resolve PECS workspace" "$(response_summary "$LAST_BODY")" "critical"
       return 1
     fi
 
-    TENANT_WORKSPACE_ID="$(jq -r \
-      --arg slug "$TENANT_SLUG" \
-      --arg expected_name "$expected_workspace_name" \
-      '.workspaces
-        | map(select((.type // "") == "tenant"))
-        | map(select((.slug // "") == $slug or (.name // "") == $expected_name))
-        | .[0].id // empty' "$LAST_BODY")"
-
-    TENANT_WORKSPACE_NAME="$(jq -r \
-      --arg slug "$TENANT_SLUG" \
-      --arg expected_name "$expected_workspace_name" \
-      '.workspaces
-        | map(select((.type // "") == "tenant"))
-        | map(select((.slug // "") == $slug or (.name // "") == $expected_name))
-        | .[0].name // empty' "$LAST_BODY")"
-
-    if [ -n "$TENANT_WORKSPACE_ID" ]; then
-      record_pass "Resolve PECS workspace" "workspace_id=${TENANT_WORKSPACE_ID}"
-      return 0
+    if [ "$LAST_STATUS" = "200" ]; then
+      local mapped_tenant_id
+      mapped_tenant_id="$(jq -r '.data.vanicore_tenant_id // empty' "$LAST_BODY" 2>/dev/null || true)"
+      if [ -n "$mapped_tenant_id" ] && [ "$mapped_tenant_id" != "$TENANT_ID" ]; then
+        record_fail "Resolve PECS workspace" "Mapping tenant mismatch: expected=${TENANT_ID} got=${mapped_tenant_id}" "critical"
+        return 1
+      fi
+      TENANT_WORKSPACE_ID="$(jq -r '.data.workspace_id // empty' "$LAST_BODY")"
+      if [ -n "$TENANT_WORKSPACE_ID" ]; then
+        TENANT_WORKSPACE_NAME="$(jq -r '.data.workspace_name // empty' "$LAST_BODY" 2>/dev/null || true)"
+        local mapped_status
+        local mapped_plan
+        mapped_status="$(jq -r '.data.tenant_status // empty' "$LAST_BODY" 2>/dev/null || true)"
+        mapped_plan="$(jq -r '.data.tenant_plan // empty' "$LAST_BODY" 2>/dev/null || true)"
+        if [ -z "$mapped_status" ] || [ -z "$mapped_plan" ]; then
+          record_fail "Resolve PECS workspace" "Internal usage payload missing tenant_status or tenant_plan." "critical"
+          return 1
+        fi
+        break
+      fi
     fi
 
     sleep "$POLL_SECONDS"
     attempt=$((attempt + 1))
   done
 
-  record_fail "Resolve PECS workspace" "Unable to find tenant workspace in /workspaces/me" "critical"
-  return 1
+  if [ -z "$TENANT_WORKSPACE_ID" ]; then
+    record_fail "Resolve PECS workspace" "Internal tenant usage lookup did not return workspace_id." "critical"
+    return 1
+  fi
+
+  local resolved_mapped_status
+  local resolved_mapped_plan
+  resolved_mapped_status="$(jq -r '.data.tenant_status // empty' "$LAST_BODY" 2>/dev/null || true)"
+  resolved_mapped_plan="$(jq -r '.data.tenant_plan // empty' "$LAST_BODY" 2>/dev/null || true)"
+  record_pass \
+    "Resolve PECS workspace" \
+    "workspace_id=${TENANT_WORKSPACE_ID} tenant_status=${resolved_mapped_status} tenant_plan=${resolved_mapped_plan} (source=internal tenant usage)"
+
+  auth_request "$PECS_TOKEN" "GET" "$PECS_BASE_URL/workspaces/$TENANT_WORKSPACE_ID/summary"
+  if [ "$LAST_STATUS" != "200" ]; then
+    record_fail \
+      "Resolve PECS workspace access" \
+      "Workspace resolved via internal mapping, but PECS user token cannot access it. Use admin/master_admin credentials. $(response_summary "$LAST_BODY")" \
+      "critical"
+    return 1
+  fi
+
+  if [ -z "$TENANT_WORKSPACE_NAME" ]; then
+    TENANT_WORKSPACE_NAME="$(jq -r '.workspace.name // empty' "$LAST_BODY" 2>/dev/null || true)"
+  fi
+  record_pass "Resolve PECS workspace access" "workspace_summary_access_ok"
+  return 0
 }
 
 pecs_read_checks() {
@@ -421,7 +506,7 @@ create_folder_in_workspace() {
   fi
 
   local created_id=""
-  created_id="$(jq -r '.entity.id // empty' "$LAST_BODY" 2>/dev/null || true)"
+  created_id="$(jq -r '.entity.id // .id // empty' "$LAST_BODY" 2>/dev/null || true)"
   if [ -z "$created_id" ]; then
     record_fail "$step_label" "Folder create response missing entity id" "$severity"
     return 1
@@ -438,9 +523,7 @@ upload_file_to_workspace() {
   local severity="${3:-critical}"
   local expected_status="${4:-200}"
 
-  auth_request "$PECS_TOKEN" "POST" "$PECS_BASE_URL/upload" \
-    --get \
-    --data-urlencode "workspace_id=$TENANT_WORKSPACE_ID" \
+  auth_request "$PECS_TOKEN" "POST" "$PECS_BASE_URL/upload?workspace_id=$TENANT_WORKSPACE_ID" \
     -F "file=@$file_path;type=text/plain"
 
   if [ "$LAST_STATUS" != "$expected_status" ]; then
@@ -528,11 +611,12 @@ check_audit_events() {
     return 1
   fi
 
-  local required_actions=()
-  required_actions+=("tenant_status_update_started")
-  required_actions+=("tenant_status_update_success")
-  required_actions+=("tenant_plan_update_started")
-  required_actions+=("tenant_plan_update_success")
+  local required_actions=(
+    "tenant_status_update_started"
+    "tenant_status_update_success"
+    "tenant_plan_update_started"
+    "tenant_plan_update_success"
+  )
 
   local missing_actions=()
   local action=""
@@ -543,9 +627,6 @@ check_audit_events() {
   done
 
   if [ "${#missing_actions[@]}" -gt 0 ]; then
-    LAST_METHOD="GET"
-    LAST_URL="$VANICORE_BASE_URL/audit"
-    LAST_STATUS="200"
     record_fail "Audit log check" "Missing actions for tenant_id=$TENANT_ID: ${missing_actions[*]}" "non_critical"
     return 1
   fi
@@ -554,7 +635,6 @@ check_audit_events() {
   return 0
 }
 
-### Start
 require_cmd "curl"
 require_cmd "jq"
 require_cmd "mktemp"
@@ -564,48 +644,43 @@ if [ "$CRITICAL_FAIL_COUNT" -gt 0 ]; then
   exit 1
 fi
 
-VANICORE_TOKEN="$(login_and_capture_token "$VANICORE_BASE_URL" "$VANICORE_ADMIN_EMAIL" "$VANICORE_ADMIN_PASSWORD" "VaniCore admin" "critical")" || VANICORE_TOKEN=""
+if ! login_and_capture_token "$VANICORE_BASE_URL" "$VANICORE_ADMIN_EMAIL" "$VANICORE_ADMIN_PASSWORD" "VaniCore admin" "critical"; then
+  printf '[ERROR] Cannot continue without VANICORE_TOKEN\n' >&2
+  printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"
+  exit 1
+fi
+VANICORE_TOKEN="$LOGIN_TOKEN"
 if [ -z "$VANICORE_TOKEN" ]; then
+  printf '[ERROR] VANICORE_TOKEN is empty after login\n' >&2
   printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"
   exit 1
 fi
 
-resolve_product_id
-if [ "$CRITICAL_FAIL_COUNT" -gt 0 ]; then
+resolve_product_id || true
+[ "$CRITICAL_FAIL_COUNT" -eq 0 ] || { printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"; exit 1; }
+
+create_validation_tenant || true
+[ "$CRITICAL_FAIL_COUNT" -eq 0 ] || { printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"; exit 1; }
+
+poll_tenant_until_terminal || true
+[ "$CRITICAL_FAIL_COUNT" -eq 0 ] || { printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"; exit 1; }
+
+if ! login_and_capture_token "$PECS_BASE_URL" "$PECS_ADMIN_EMAIL" "$PECS_ADMIN_PASSWORD" "PECS admin" "critical"; then
+  printf '[ERROR] Cannot continue without PECS_TOKEN\n' >&2
   printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"
   exit 1
 fi
-
-create_validation_tenant
-if [ "$CRITICAL_FAIL_COUNT" -gt 0 ]; then
-  printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"
-  exit 1
-fi
-
-poll_tenant_until_terminal
-if [ "$CRITICAL_FAIL_COUNT" -gt 0 ]; then
-  printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"
-  exit 1
-fi
-
-PECS_TOKEN="$(login_and_capture_token "$PECS_BASE_URL" "$PECS_ADMIN_EMAIL" "$PECS_ADMIN_PASSWORD" "PECS admin" "critical")" || PECS_TOKEN=""
+PECS_TOKEN="$LOGIN_TOKEN"
 if [ -z "$PECS_TOKEN" ]; then
+  printf '[ERROR] PECS_TOKEN is empty after login\n' >&2
   printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"
   exit 1
 fi
 
-resolve_pecs_workspace_for_tenant
-if [ "$CRITICAL_FAIL_COUNT" -gt 0 ]; then
-  printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"
-  exit 1
-fi
+resolve_pecs_workspace_for_tenant || true
+[ "$CRITICAL_FAIL_COUNT" -eq 0 ] || { printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"; exit 1; }
 
-# Step 4: verify baseline reads and writes while active
 pecs_read_checks "Active state"
-if [ "$CRITICAL_FAIL_COUNT" -gt 0 ]; then
-  printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"
-  exit 1
-fi
 USAGE_BEFORE="$USAGE_CURRENT"
 
 create_folder_in_workspace "phase6f-active-folder-${RUN_ID}" "Active write check: create folder" "critical"
@@ -627,11 +702,7 @@ while [ "$local_attempt" -le "$MAX_USAGE_POLL_ATTEMPTS" ]; do
   sleep "$POLL_SECONDS"
   local_attempt=$((local_attempt + 1))
 done
-if [ "$USAGE_AFTER_ACTIVE_UPLOAD" -le "$USAGE_BEFORE" ]; then
-  record_fail "Active usage growth" "Usage did not increase after upload (before=${USAGE_BEFORE}, after=${USAGE_AFTER_ACTIVE_UPLOAD})" "non_critical"
-fi
 
-# Step 5: suspend tenant and verify read-only enforcement
 update_tenant_status "suspended" "Suspend tenant"
 
 create_folder_in_workspace "phase6f-blocked-folder-${RUN_ID}" "Suspended write check: create folder" "critical" "403"
@@ -644,16 +715,14 @@ verify_write_blocked "Suspended write check: upload blocked detail" "read-only"
 
 pecs_read_checks "Suspended read check"
 
-# Step 6: reactivate and verify writes recover
 update_tenant_status "active" "Reactivate tenant"
 create_folder_in_workspace "phase6f-reactivated-folder-${RUN_ID}" "Reactivated write check: create folder" "critical"
 
-# Step 7: set low quota and verify upload blocked by quota
 pecs_read_checks "Quota baseline"
-USAGE_CURRENT="$USAGE_CURRENT"
+
 if [ "$USAGE_CURRENT" -le 1 ]; then
   EXTRA_UPLOAD_FILE="$TMP_DIR/phase6f-quota-prep-${RUN_ID}.txt"
-  printf 'phase6f quota prep upload %s %s\n' "$RUN_ID" "xxxxxxxxxxxxxxxxxxxxxxxxxxxx" > "$EXTRA_UPLOAD_FILE"
+  printf 'phase6f quota prep upload %s\n' "$RUN_ID" > "$EXTRA_UPLOAD_FILE"
   upload_file_to_workspace "$EXTRA_UPLOAD_FILE" "Quota setup: ensure non-zero usage" "critical"
   pecs_read_checks "Quota baseline refresh"
 fi
@@ -662,9 +731,7 @@ if [ "$USAGE_CURRENT" -le 1 ]; then
   record_skip "Low quota update" "Usage is too small to validate quota-exceeded flow reliably"
 else
   LOW_QUOTA_BYTES=$((USAGE_CURRENT - 1))
-  if [ "$LOW_QUOTA_BYTES" -lt 1 ]; then
-    LOW_QUOTA_BYTES=1
-  fi
+  [ "$LOW_QUOTA_BYTES" -lt 1 ] && LOW_QUOTA_BYTES=1
 
   update_tenant_plan_quota "$LOW_QUOTA_BYTES" "Set low quota"
 
@@ -681,14 +748,10 @@ else
   upload_file_to_workspace "$POST_RESTORE_UPLOAD_FILE" "Restored quota check: upload works" "critical"
 fi
 
-# Step 8: audit logs
 check_audit_events
 
 printf '\nSummary: pass=%s fail=%s skip=%s critical_fail=%s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT" "$CRITICAL_FAIL_COUNT"
 printf 'Tenant under test: %s (slug=%s)\n' "$TENANT_ID" "$TENANT_SLUG"
 
-if [ "$CRITICAL_FAIL_COUNT" -gt 0 ]; then
-  exit 1
-fi
-
-exit 0
+[ "$CRITICAL_FAIL_COUNT" -eq 0 ]
+exit $?

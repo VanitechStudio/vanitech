@@ -42,11 +42,17 @@ Primary script:
 - `VANICORE_ADMIN_PASSWORD`
 - `PECS_ADMIN_EMAIL` (defaults to VaniCore admin email)
 - `PECS_ADMIN_PASSWORD` (defaults to VaniCore admin password)
+- `PECS_INTERNAL_API_KEY` (required for secure tenant workspace resolution via internal API)
+- `PECS_INTERNAL_PRODUCT_CODE` (default: `PRODUCT_CODE`, must match PECS `VANICORE_PRODUCT_CODE`)
 - `PRODUCT_CODE` (default: `VANIUM`)
 - `VANICORE_PRODUCT_ID` (optional explicit override)
 - `TENANT_PLAN` (default: `trial`)
 - `INITIAL_QUOTA_BYTES` (default: `10485760`)
 - `RUN_ID` (optional; script auto-generates)
+
+Important:
+- The resolved VaniCore product must use `connector_type=pecs`.
+- If the resolved product connector is `internal` or `dummy`, the harness exits with a critical failure because canonical tenant mapping cannot be guaranteed.
 
 ### Run (Local)
 ```bash
@@ -56,6 +62,8 @@ VANICORE_ADMIN_EMAIL="admin@vanitech.pro" \
 VANICORE_ADMIN_PASSWORD="<redacted>" \
 PECS_ADMIN_EMAIL="admin@vanitech.pro" \
 PECS_ADMIN_PASSWORD="<redacted>" \
+PECS_INTERNAL_API_KEY="<redacted-internal-key>" \
+PECS_INTERNAL_PRODUCT_CODE="VANIUM" \
 bash apps/vanicore/infra/scripts/test_tenant_lifecycle.sh
 ```
 
@@ -69,20 +77,24 @@ VANICORE_ADMIN_EMAIL="admin@vanitech.pro" \
 VANICORE_ADMIN_PASSWORD="<redacted>" \
 PECS_ADMIN_EMAIL="admin@vanitech.pro" \
 PECS_ADMIN_PASSWORD="<redacted>" \
+PECS_INTERNAL_API_KEY="<redacted-internal-key>" \
+PECS_INTERNAL_PRODUCT_CODE="VANIUM" \
 bash apps/vanicore/infra/scripts/test_tenant_lifecycle.sh
 ```
 
 ## What The Script Verifies
 1. Create tenant from VaniCore (`POST /tenants`) and wait for auto-provision success.
-2. Resolve tenant workspace in PECS and validate baseline read/write behavior.
-3. Suspend tenant (`PATCH /tenants/{id}/status`, status=`suspended`).
-4. Confirm PECS write endpoints return `403` with read-only messaging.
-5. Confirm PECS read endpoints (entities/activity/usage) still return `200`.
-6. Reactivate tenant (`PATCH /tenants/{id}/status`, status=`active`).
-7. Confirm writes work again.
-8. Lower quota (`PATCH /tenants/{id}/plan`) and confirm upload is blocked with `403` + quota message.
-9. Restore quota and confirm upload works again.
-10. Verify VaniCore audit entries for lifecycle update events.
+2. Resolve tenant workspace in PECS via internal tenant usage mapping (not `/workspaces/me`).
+3. Validate mapping payload for the exact VaniCore tenant id and required fields (`workspace_id`, `tenant_status`, `tenant_plan`).
+4. Validate baseline read/write behavior.
+5. Suspend tenant (`PATCH /tenants/{id}/status`, status=`suspended`).
+6. Confirm PECS write endpoints return `403` with read-only messaging.
+7. Confirm PECS read endpoints (entities/activity/usage) still return `200`.
+8. Reactivate tenant (`PATCH /tenants/{id}/status`, status=`active`).
+9. Confirm writes work again.
+10. Lower quota (`PATCH /tenants/{id}/plan`) and confirm upload is blocked with `403` + quota message.
+11. Restore quota and confirm upload works again.
+12. Verify VaniCore audit entries for lifecycle update events.
 
 ## PASS / FAIL / SKIP Semantics
 - `PASS`: check completed with expected behavior.
@@ -92,11 +104,12 @@ bash apps/vanicore/infra/scripts/test_tenant_lifecycle.sh
 
 ## Expected Success Criteria
 1. Auto-provision reaches `provision_status=active`.
-2. Suspended tenant blocks write operations with `403`.
-3. Suspended tenant still permits read/list/activity access.
-4. Reactivated tenant permits write operations again.
-5. Quota-exceeded upload returns `403` with quota denial messaging.
-6. Audit log contains lifecycle events:
+2. PECS internal usage lookup for that exact tenant id returns `200` with `workspace_id`, `tenant_status`, and `tenant_plan`.
+3. Suspended tenant blocks write operations with `403`.
+4. Suspended tenant still permits read/list/activity access.
+5. Reactivated tenant permits write operations again.
+6. Quota-exceeded upload returns `403` with quota denial messaging.
+7. Audit log contains lifecycle events:
    - `tenant_status_update_started`
    - `tenant_status_update_success`
    - `tenant_plan_update_started`

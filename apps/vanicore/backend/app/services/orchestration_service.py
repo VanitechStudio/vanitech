@@ -196,6 +196,52 @@ def _result_payload(
     }
 
 
+def _verify_pecs_mapping(
+    *,
+    connector,
+    tenant_id: str,
+    connector_request_id: str,
+    connector_result: dict,
+) -> dict:
+    provisioned_tenant_id = str(
+        connector_result.get("vanicore_tenant_id") or ""
+    ).strip()
+    if provisioned_tenant_id and provisioned_tenant_id != tenant_id:
+        raise ValueError(
+            "PECS provision response tenant mismatch "
+            f"(expected={tenant_id}, received={provisioned_tenant_id})"
+        )
+
+    if not hasattr(connector, "get_usage"):
+        raise ValueError("PECS connector does not support tenant usage verification")
+
+    usage_result = connector.get_usage(tenant_id, request_id=connector_request_id)
+    if not isinstance(usage_result, dict):
+        raise ValueError("PECS usage verification returned non-object response")
+
+    mapped_tenant_id = str(usage_result.get("vanicore_tenant_id") or "").strip()
+    if not mapped_tenant_id:
+        raise ValueError("PECS usage verification missing vanicore_tenant_id")
+    if mapped_tenant_id != tenant_id:
+        raise ValueError(
+            "PECS usage verification tenant mismatch "
+            f"(expected={tenant_id}, received={mapped_tenant_id})"
+        )
+
+    mapped_workspace_id = str(usage_result.get("workspace_id") or "").strip()
+    if not mapped_workspace_id:
+        raise ValueError(
+            "PECS usage verification missing workspace_id (tenant mapping not created)"
+        )
+
+    return {
+        "tenant_id": mapped_tenant_id,
+        "workspace_id": mapped_workspace_id,
+        "tenant_status": str(usage_result.get("tenant_status") or "").strip() or None,
+        "tenant_plan": str(usage_result.get("tenant_plan") or "").strip() or None,
+    }
+
+
 def _resolve_failure_message(failed_result: dict) -> str:
     message_value = failed_result.get("message")
     if isinstance(message_value, str) and message_value.strip():
@@ -662,6 +708,24 @@ def provision_tenant_flow(
                 "connector_call": "local_dummy",
                 "fallback_reason": "no_real_connector_configured",
             }
+
+        if connector_type == "pecs":
+            mapping_verification = _verify_pecs_mapping(
+                connector=connector,
+                tenant_id=started_tenant.id,
+                connector_request_id=connector_request_id,
+                connector_result=connector_result,
+            )
+            connector_result["mapping_verification"] = mapping_verification
+            _log_provision_step(
+                step="mapping_verified",
+                tenant_id=started_tenant.id,
+                product_id=product.id,
+                product_code=product.code,
+                tenant_slug=started_tenant.slug,
+                connector_type=connector_type,
+                note=f"workspace_id={mapping_verification.get('workspace_id')}",
+            )
 
         completed_tenant = complete_provisioning(
             db,
