@@ -1,211 +1,252 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { FolderPlus, Pin, RefreshCw, Search, Trash2, Upload, UsersRound } from "lucide-react";
+import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Search, Upload, UserPlus, UsersRound } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { FilePreviewModal } from "@/components/layout/file-preview-modal";
+import { CreateFolderModal } from "@/components/modals/create-folder-modal";
+import { CreateWorkspaceModal } from "@/components/modals/create-workspace-modal";
+import { DeleteWorkspaceModal } from "@/components/modals/delete-workspace-modal";
+import { InviteMemberModal } from "@/components/modals/invite-member-modal";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionCard } from "@/components/layout/section-card";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/state/feedback-state";
-import { ActionMenu } from "@/components/ui/action-menu";
+import { Breadcrumb } from "@/components/storage/breadcrumb";
+import { FileExplorer, type ExplorerSortMode, type ExplorerViewMode } from "@/components/storage/file-explorer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useToast } from "@/hooks/use-toast";
+import { WorkspaceList } from "@/components/workspaces/workspace-list";
+import { WorkspaceMembersTable } from "@/components/workspaces/workspace-members-table";
 import {
   createFolder,
   createRoom,
+  deleteEntity,
   deleteRoom,
+  downloadEntityFile,
   getEntities,
+  getEntityDetail,
   getRoomDetail,
   getRooms,
+  getUploadErrorMessage,
+  inviteRoomMember,
   uploadEntityFile,
 } from "@/lib/api";
-import {
-  formatDateTime,
-  formatEntityType,
-  formatRoomRole,
-  getEntityTypeBadgeClassName,
-  getRoomRoleBadgeClassName,
-} from "@/lib/format";
-import type { EntitySummary, RoomDetail, RoomSummary } from "@/lib/types";
-import { cn } from "@/lib/utils";
-import { getPinnedRoomIds, rememberLastRoom, togglePinnedRoom } from "@/lib/workspace";
-import { getSharedRooms } from "@/lib/workspace-data";
+import { formatDateTime } from "@/lib/format";
+import { useToast } from "@/hooks/use-toast";
+import { getSessionClaims } from "@/lib/auth";
+import type { BreadcrumbItem, EntitySummary, RoomDetail, RoomSummary } from "@/lib/types";
 import { useWorkspaceContext } from "@/providers/workspace-provider";
 
-function buildRoomHref(roomId: string) {
-  return `/dashboard/rooms?room_id=${roomId}`;
+const MEMBERS_PAGE_SIZE = 5;
+const FilePreviewModal = dynamic(
+  () => import("@/components/layout/file-preview-modal").then((module) => module.FilePreviewModal),
+  { ssr: false },
+);
+
+function preserveScrollPosition(anchor: HTMLDivElement | null, update: () => void) {
+  if (!anchor) {
+    update();
+    return;
+  }
+
+  const previousTop = anchor.getBoundingClientRect().top;
+  update();
+
+  window.requestAnimationFrame(() => {
+    const nextTop = anchor.getBoundingClientRect().top;
+    const delta = nextTop - previousTop;
+    if (Math.abs(delta) > 0.5) {
+      window.scrollBy({ top: delta });
+    }
+  });
+}
+
+function buildRoomsHref(roomId?: string | null) {
+  if (!roomId) {
+    return "/dashboard/rooms";
+  }
+
+  const searchParams = new URLSearchParams();
+  searchParams.set("room_id", roomId);
+  return `/dashboard/rooms?${searchParams.toString()}`;
+}
+
+function triggerBrowserDownload(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.rel = "noopener";
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
 }
 
 export default function RoomsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const selectedRoomId = searchParams.get("room_id") ?? searchParams.get("roomId");
+  const selectedRoomId = searchParams.get("room_id") ?? null;
 
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { isWriteBlocked, isReadOnly, writeBlockReason } = useWorkspaceContext();
+  const { isReadOnly, isWriteBlocked, writeBlockReason } = useWorkspaceContext();
 
-  const [createName, setCreateName] = useState("");
-  const [folderName, setFolderName] = useState("");
-  const [loading, setLoading] = useState(true);
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
-  const [roomContent, setRoomContent] = useState<EntitySummary[]>([]);
+  const [roomQuery, setRoomQuery] = useState("");
   const [selectedRoom, setSelectedRoom] = useState<RoomDetail | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [pinnedRoomIds, setPinnedRoomIds] = useState<string[]>([]);
-  const [query, setQuery] = useState("");
-  const [working, setWorking] = useState<string | null>(null);
+
+  const [teamEntities, setTeamEntities] = useState<EntitySummary[]>([]);
+  const [teamPath, setTeamPath] = useState<BreadcrumbItem[]>([]);
+  const [activeParentId, setActiveParentId] = useState<string | null>(null);
+  const [teamSearch, setTeamSearch] = useState("");
+  const [viewMode, setViewMode] = useState<ExplorerViewMode>("list");
+  const [sortMode, setSortMode] = useState<ExplorerSortMode>("updated_desc");
+
+  const [downloadingEntityId, setDownloadingEntityId] = useState<string | null>(null);
+  const [workingEntityId, setWorkingEntityId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [deletingRoomId, setDeletingRoomId] = useState<string | null>(null);
   const [previewEntity, setPreviewEntity] = useState<EntitySummary | null>(null);
 
-  async function loadRooms(nextQuery = query, nextRoomId = selectedRoomId) {
+  const [createWorkspaceOpen, setCreateWorkspaceOpen] = useState(false);
+  const [createFolderOpen, setCreateFolderOpen] = useState(false);
+  const [deleteWorkspaceOpen, setDeleteWorkspaceOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [deletingWorkspace, setDeletingWorkspace] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [visibleMembersCount, setVisibleMembersCount] = useState(MEMBERS_PAGE_SIZE);
+  const membersAnchorRef = useRef<HTMLDivElement | null>(null);
+  const sessionClaims = getSessionClaims();
+  const currentUserId = sessionClaims?.userId ?? null;
+  const normalizedSessionRole = `${sessionClaims?.role ?? ""}`.toLowerCase();
+
+  const loadRooms = useCallback(async (nextQuery = roomQuery, preferredRoomId = selectedRoomId) => {
     setLoading(true);
     setError(null);
 
     try {
       const roomsResponse = await getRooms({ q: nextQuery || undefined });
       setRooms(roomsResponse);
-      setPinnedRoomIds(getPinnedRoomIds());
 
-      const roomToOpen = nextRoomId && roomsResponse.some((room) => room.id === nextRoomId)
-        ? nextRoomId
+      const resolvedRoomId = preferredRoomId && roomsResponse.some((room) => room.id === preferredRoomId)
+        ? preferredRoomId
         : roomsResponse[0]?.id ?? null;
 
-      if (!roomToOpen) {
+      if (!resolvedRoomId) {
         setSelectedRoom(null);
-        setRoomContent([]);
-        if (selectedRoomId) {
-          router.replace("/dashboard/rooms");
-        }
+        setTeamEntities([]);
+        setTeamPath([]);
+        setActiveParentId(null);
         setLoading(false);
+        if (preferredRoomId) {
+          router.replace(buildRoomsHref());
+        }
         return;
       }
 
-      const [detailResponse, contentResponse] = await Promise.all([
-        getRoomDetail(roomToOpen),
-        getEntities({ roomId: roomToOpen }),
+      const [detailResponse, entitiesResponse] = await Promise.all([
+        getRoomDetail(resolvedRoomId),
+        getEntities({
+          roomId: resolvedRoomId,
+        }),
       ]);
 
       setSelectedRoom(detailResponse);
-      setRoomContent(contentResponse);
-      rememberLastRoom({ id: detailResponse.id, name: detailResponse.name });
+      setTeamEntities(entitiesResponse);
+      setTeamPath([]);
+      setActiveParentId(null);
 
-      if (roomToOpen !== selectedRoomId) {
-        router.replace(buildRoomHref(roomToOpen));
+      if (resolvedRoomId !== selectedRoomId) {
+        router.replace(buildRoomsHref(resolvedRoomId));
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to load teams right now.");
       setSelectedRoom(null);
-      setRoomContent([]);
+      setTeamEntities([]);
+      setTeamPath([]);
+      setError(cause instanceof Error ? cause.message : "Unable to load Team Workspaces.");
     } finally {
       setLoading(false);
     }
-  }
+  }, [roomQuery, router, selectedRoomId]);
+
+  const loadTeamFiles = useCallback(async (parentId = activeParentId, searchQuery = teamSearch) => {
+    if (!selectedRoom) {
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const [entitiesResponse, parentDetail] = await Promise.all([
+        getEntities({
+          roomId: selectedRoom.id,
+          parentId: parentId ?? undefined,
+          q: searchQuery || undefined,
+        }),
+        parentId ? getEntityDetail(parentId) : Promise.resolve(null),
+      ]);
+
+      setTeamEntities(entitiesResponse);
+      setTeamPath(parentDetail?.path ?? []);
+      setActiveParentId(parentId);
+    } catch (cause) {
+      setTeamEntities([]);
+      setTeamPath([]);
+      setError(cause instanceof Error ? cause.message : "Unable to load files for this workspace.");
+    } finally {
+      setLoading(false);
+    }
+  }, [activeParentId, selectedRoom, teamSearch]);
 
   useEffect(() => {
-    void loadRooms(query, selectedRoomId);
+    void loadRooms(roomQuery, selectedRoomId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRoomId]);
 
-  const totals = useMemo(
-    () => ({
-      pending: rooms.reduce((total, room) => total + room.pending_approvals, 0),
-      pinned: rooms.filter((room) => pinnedRoomIds.includes(room.id)).length,
-      shared: getSharedRooms(rooms).length,
-    }),
-    [pinnedRoomIds, rooms],
-  );
+  useEffect(() => {
+    function handleNewFolderRequest() {
+      if (!selectedRoom) {
+        toast({
+          title: "Select a workspace first",
+          description: "Choose a Team Workspace before creating a folder.",
+          tone: "error",
+        });
+        return;
+      }
 
-  async function handleCreateRoom() {
-    if (isReadOnly) {
-      toast({
-        description: writeBlockReason ?? "This workspace is currently read-only.",
-        title: "Create team unavailable",
-        tone: "error",
-      });
-      return;
+      if (isWriteBlocked) {
+        toast({
+          title: "Action unavailable",
+          description: writeBlockReason ?? "This workspace is read-only.",
+          tone: "error",
+        });
+        return;
+      }
+
+      setCreateFolderOpen(true);
     }
 
-    if (!createName.trim()) {
-      toast({
-        description: "Enter a team name before creating it.",
-        title: "Team name required",
-        tone: "error",
-      });
-      return;
+    function handleRefreshRequest() {
+      void loadRooms(roomQuery, selectedRoom?.id ?? selectedRoomId);
     }
 
-    setWorking("create-room");
+    window.addEventListener("vanium:new-folder-request", handleNewFolderRequest);
+    window.addEventListener("vanium:page-refresh-request", handleRefreshRequest);
 
-    try {
-      const response = await createRoom(createName.trim());
-      setCreateName("");
-      toast({
-        description: `${response.room.name} is ready.`,
-        title: "Team created",
-        tone: "success",
-      });
-      router.push(buildRoomHref(response.room.id));
-      await loadRooms(query, response.room.id);
-    } catch (cause) {
-      toast({
-        description: cause instanceof Error ? cause.message : "Unable to create that team.",
-        title: "Could not create team",
-        tone: "error",
-      });
-    } finally {
-      setWorking(null);
-    }
-  }
-
-  async function handleCreateFolder() {
-    if (isReadOnly) {
-      toast({
-        description: writeBlockReason ?? "This workspace is currently read-only.",
-        title: "Create folder unavailable",
-        tone: "error",
-      });
-      return;
-    }
-
-    if (!selectedRoom || !folderName.trim()) {
-      toast({
-        description: "Choose a team and enter a folder name first.",
-        title: "Folder name required",
-        tone: "error",
-      });
-      return;
-    }
-
-    setWorking("create-room-folder");
-
-    try {
-      await createFolder({
-        name: folderName.trim(),
-        roomId: selectedRoom.id,
-      });
-      setFolderName("");
-      toast({
-        description: "The folder is now available at the top of this team.",
-        title: "Folder created",
-        tone: "success",
-      });
-      await loadRooms(query, selectedRoom.id);
-    } catch (cause) {
-      toast({
-        description: cause instanceof Error ? cause.message : "Unable to create that folder.",
-        title: "Could not create folder",
-        tone: "error",
-      });
-    } finally {
-      setWorking(null);
-    }
-  }
+    return () => {
+      window.removeEventListener("vanium:new-folder-request", handleNewFolderRequest);
+      window.removeEventListener("vanium:page-refresh-request", handleRefreshRequest);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isWriteBlocked, roomQuery, selectedRoom, selectedRoomId, toast, writeBlockReason]);
 
   async function handleUpload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -216,8 +257,8 @@ export default function RoomsPage() {
 
     if (isWriteBlocked) {
       toast({
-        description: writeBlockReason ?? "This workspace is currently read-only.",
         title: "Upload unavailable",
+        description: writeBlockReason ?? "This workspace is read-only.",
         tone: "error",
       });
       if (event.target) {
@@ -232,17 +273,19 @@ export default function RoomsPage() {
       await uploadEntityFile({
         file,
         roomId: selectedRoom.id,
+        parentId: activeParentId,
       });
+
+      await loadTeamFiles(activeParentId, teamSearch);
       toast({
-        description: `${file.name} was uploaded to ${selectedRoom.name}.`,
         title: "Upload complete",
+        description: `${file.name} uploaded to ${selectedRoom.name}.`,
         tone: "success",
       });
-      await loadRooms(query, selectedRoom.id);
     } catch (cause) {
       toast({
-        description: cause instanceof Error ? cause.message : "Unable to upload into this team.",
         title: "Upload failed",
+        description: getUploadErrorMessage(cause),
         tone: "error",
       });
     } finally {
@@ -253,405 +296,517 @@ export default function RoomsPage() {
     }
   }
 
-  function handleSelectRoom(roomId: string) {
-    router.push(buildRoomHref(roomId));
-  }
-
-  function handleTogglePin(roomId: string) {
-    const nextPinned = togglePinnedRoom(roomId);
-    setPinnedRoomIds(nextPinned);
-  }
-
-  async function handleDeleteRoom(room: RoomSummary) {
-    if (isReadOnly) {
+  async function handleCreateWorkspace(name: string) {
+    if (isWriteBlocked) {
       toast({
-        description: writeBlockReason ?? "This workspace is currently read-only.",
-        title: "Delete unavailable",
+        title: "Action unavailable",
+        description: writeBlockReason ?? "This workspace is read-only.",
         tone: "error",
       });
       return;
     }
 
-    if (!window.confirm(`Delete team "${room.name}" permanently? Team files and membership metadata will be removed.`)) {
+    setCreatingWorkspace(true);
+    try {
+      const response = await createRoom(name);
+      await loadRooms(roomQuery, response.room.id);
+      toast({
+        title: "Workspace created",
+        description: `${name} is now available in Team Workspaces.`,
+        tone: "success",
+      });
+    } catch (cause) {
+      toast({
+        title: "Create workspace failed",
+        description: cause instanceof Error ? cause.message : "Unable to create workspace.",
+        tone: "error",
+      });
+      throw cause;
+    } finally {
+      setCreatingWorkspace(false);
+    }
+  }
+
+  async function handleCreateFolder(name: string) {
+    if (!selectedRoom) {
       return;
     }
 
-    setDeletingRoomId(room.id);
-
-    try {
-      const response = await deleteRoom(room.id);
-
+    if (isReadOnly) {
       toast({
-        description: `${response.room.name} was removed with ${response.room.deleted_entity_count} linked items.`,
-        title: "Team deleted",
+        title: "Create folder unavailable",
+        description: writeBlockReason ?? "This workspace is read-only.",
+        tone: "error",
+      });
+      return;
+    }
+
+    setCreatingFolder(true);
+    try {
+      await createFolder({
+        name,
+        roomId: selectedRoom.id,
+        parentId: activeParentId,
+      });
+      await loadTeamFiles(activeParentId, teamSearch);
+      toast({
+        title: "Folder created",
+        description: `${name} was created.`,
         tone: "success",
       });
-
-      const shouldClearSelection = selectedRoom?.id === room.id;
-      await loadRooms(query, shouldClearSelection ? null : selectedRoom?.id ?? null);
     } catch (cause) {
       toast({
-        description: cause instanceof Error ? cause.message : "Unable to delete that team.",
+        title: "Create folder failed",
+        description: cause instanceof Error ? cause.message : "Unable to create folder.",
+        tone: "error",
+      });
+      throw cause;
+    } finally {
+      setCreatingFolder(false);
+    }
+  }
+
+  async function handleInvite(params: { role: "owner" | "editor" | "viewer"; userId: string }) {
+    if (!selectedRoom) {
+      return;
+    }
+
+    if (isReadOnly) {
+      toast({
+        title: "Invite unavailable",
+        description: writeBlockReason ?? "This workspace is read-only.",
+        tone: "error",
+      });
+      return;
+    }
+
+    setInviting(true);
+    try {
+      await inviteRoomMember(selectedRoom.id, params.userId, params.role);
+      const detail = await getRoomDetail(selectedRoom.id);
+      setSelectedRoom(detail);
+      toast({
+        title: "Member invited",
+        description: "Invite request has been sent.",
+        tone: "success",
+      });
+    } catch (cause) {
+      toast({
+        title: "Invite failed",
+        description: cause instanceof Error ? cause.message : "Unable to invite member.",
+        tone: "error",
+      });
+      throw cause;
+    } finally {
+      setInviting(false);
+    }
+  }
+
+  async function handleDeleteRoom() {
+    if (!selectedRoom) {
+      return;
+    }
+
+    if (!canDeleteWorkspace) {
+      toast({
+        title: "Permission required",
+        description: "Only the workspace owner or master admin can delete this workspace.",
+        tone: "error",
+      });
+      return;
+    }
+
+    setDeletingWorkspace(true);
+    try {
+      await deleteRoom(selectedRoom.id);
+      await loadRooms(roomQuery, null);
+      setDeleteWorkspaceOpen(false);
+      toast({
+        title: "Workspace deleted",
+        description: `${selectedRoom.name} has been removed.`,
+        tone: "success",
+      });
+    } catch (cause) {
+      toast({
         title: "Delete failed",
+        description: cause instanceof Error ? cause.message : "Unable to delete workspace.",
         tone: "error",
       });
     } finally {
-      setDeletingRoomId(null);
+      setDeletingWorkspace(false);
     }
   }
+
+  const handleDeleteEntity = useCallback(async (entity: EntitySummary) => {
+    if (isReadOnly) {
+      toast({
+        title: "Action unavailable",
+        description: writeBlockReason ?? "This workspace is read-only.",
+        tone: "error",
+      });
+      return;
+    }
+
+    setWorkingEntityId(entity.id);
+    try {
+      await deleteEntity(entity.id);
+      await loadTeamFiles(activeParentId, teamSearch);
+      toast({
+        title: "Moved to Trash",
+        description: `${entity.name} was moved to Trash.`,
+        tone: "success",
+      });
+    } catch (cause) {
+      toast({
+        title: "Move failed",
+        description: cause instanceof Error ? cause.message : "Unable to move this file or folder.",
+        tone: "error",
+      });
+    } finally {
+      setWorkingEntityId(null);
+    }
+  }, [activeParentId, isReadOnly, loadTeamFiles, teamSearch, toast, writeBlockReason]);
+
+  const handleDownloadEntity = useCallback(async (entity: EntitySummary) => {
+    if (entity.type !== "file") {
+      return;
+    }
+
+    setDownloadingEntityId(entity.id);
+    try {
+      const response = await downloadEntityFile(entity.id);
+      const fileName = response.filename || entity.name || "download";
+      triggerBrowserDownload(response.blob, fileName);
+      toast({
+        title: "Download complete",
+        description: `${fileName} downloaded.`,
+        tone: "success",
+      });
+    } catch (cause) {
+      toast({
+        title: "Download failed",
+        description: cause instanceof Error ? cause.message : "Unable to download this file.",
+        tone: "error",
+      });
+    } finally {
+      setDownloadingEntityId(null);
+    }
+  }, [toast]);
+
+  const handleOpenFolder = useCallback(async (entity: EntitySummary) => {
+    await loadTeamFiles(entity.id, teamSearch);
+  }, [loadTeamFiles, teamSearch]);
+
+  const handleNavigateBreadcrumb = useCallback(async (item: BreadcrumbItem | null) => {
+    const parentId = item?.kind === "entity" ? item.id : null;
+    await loadTeamFiles(parentId, teamSearch);
+  }, [loadTeamFiles, teamSearch]);
+
+  useEffect(() => {
+    setVisibleMembersCount(MEMBERS_PAGE_SIZE);
+  }, [selectedRoom?.id]);
+
+  const canDeleteWorkspace = useMemo(() => {
+    if (!selectedRoom) {
+      return false;
+    }
+
+    const normalizedRoomRole = `${selectedRoom.current_user_role ?? ""}`.toLowerCase();
+    const isOwnerByRole = normalizedRoomRole === "owner";
+    const isOwnerByOwnerId = Boolean(currentUserId && selectedRoom.owner_id === currentUserId);
+    const isOwnerByOwnerObject = Boolean(currentUserId && selectedRoom.owner?.id === currentUserId);
+    const isOwnerByMemberRole = selectedRoom.members.some(
+      (member) => member.user.id === currentUserId && `${member.role}`.toLowerCase() === "owner",
+    );
+    const isMasterAdmin = normalizedSessionRole === "master_admin";
+
+    return isOwnerByRole || isOwnerByOwnerId || isOwnerByOwnerObject || isOwnerByMemberRole || isMasterAdmin;
+  }, [currentUserId, normalizedSessionRole, selectedRoom]);
+
+  const visibleMembers = useMemo(
+    () => selectedRoom?.members.slice(0, visibleMembersCount) ?? [],
+    [selectedRoom?.members, visibleMembersCount],
+  );
+  const totalMembers = selectedRoom?.members.length ?? 0;
+  const canShowMoreMembers = visibleMembersCount < totalMembers;
+  const canCollapseMembers = totalMembers > MEMBERS_PAGE_SIZE && visibleMembersCount > MEMBERS_PAGE_SIZE;
+
+  const handleWorkspaceSearch = useCallback((value: string) => {
+    setRoomQuery(value);
+    void loadRooms(value, selectedRoom?.id ?? selectedRoomId);
+  }, [loadRooms, selectedRoom?.id, selectedRoomId]);
+
+  const handleWorkspaceSelect = useCallback((roomId: string) => {
+    router.push(buildRoomsHref(roomId));
+  }, [router]);
 
   return (
     <>
       <input className="hidden" onChange={handleUpload} ref={fileInputRef} type="file" />
+      <CreateWorkspaceModal
+        loading={creatingWorkspace}
+        onClose={() => setCreateWorkspaceOpen(false)}
+        onSubmit={handleCreateWorkspace}
+        open={createWorkspaceOpen}
+      />
+      <CreateFolderModal
+        loading={creatingFolder}
+        onClose={() => setCreateFolderOpen(false)}
+        onSubmit={handleCreateFolder}
+        open={createFolderOpen}
+      />
+      <DeleteWorkspaceModal
+        loading={deletingWorkspace}
+        onClose={() => setDeleteWorkspaceOpen(false)}
+        onConfirm={handleDeleteRoom}
+        open={deleteWorkspaceOpen}
+        workspaceName={selectedRoom?.name}
+      />
+      <InviteMemberModal loading={inviting} onClose={() => setInviteOpen(false)} onSubmit={handleInvite} open={inviteOpen} />
+      {previewEntity ? (
+        <FilePreviewModal entity={previewEntity} onClose={() => setPreviewEntity(null)} open />
+      ) : null}
 
       <PageHeader
         actions={
-          <>
-            <Button
-              className="h-11 rounded-[1.1rem] px-5"
-              disabled={!selectedRoom || isWriteBlocked}
-              onClick={() => fileInputRef.current?.click()}
-              type="button"
-              variant="outline"
-            >
-              <Upload className="size-4" />
-              {isReadOnly ? "Read-only" : isWriteBlocked ? "Upload disabled" : uploading ? "Uploading..." : "Upload to team"}
-            </Button>
-            <Button className="h-11 rounded-[1.1rem] px-5" onClick={() => void loadRooms()} type="button" variant="outline">
-              <RefreshCw className="size-4" />
-              Refresh
-            </Button>
-          </>
+          <Button className="h-10 rounded-lg px-4" onClick={() => setCreateWorkspaceOpen(true)} type="button" variant="outline">
+            <UsersRound className="size-4" />
+            Create Workspace
+          </Button>
         }
         badges={[
-          { label: "Teams", tone: "success" },
-          { label: "Pinned shortcuts", tone: "default" },
+          { label: "Team Workspaces", tone: "success" },
+          { label: selectedRoom?.name ?? "No workspace selected", tone: "neutral" },
         ]}
-        description="Find teams quickly, pin the ones you use most, and open details only when needed."
+        description="Team files should feel like normal storage: simple upload, folders, preview, and members."
         meta={[
-          { label: "Visible teams", value: String(rooms.length) },
-          { label: "Pinned", value: String(totals.pinned) },
-          { label: "Shared", value: String(totals.shared) },
+          { label: "Workspaces", value: String(rooms.length) },
+          { label: "Members", value: String(selectedRoom?.members.length ?? 0) },
+          { label: "Files", value: String(teamEntities.length) },
         ]}
-        title="Teams"
+        title="Team Workspaces"
       />
 
-      <div className="grid gap-6 xl:grid-cols-[0.94fr_1.06fr]">
-        <SectionCard description="Create, search, pin, and open teams from one list." eyebrow="Team directory" title="Your teams">
-          <div className="space-y-4">
-            <div className="rounded-[1.2rem] border border-white/8 bg-black/20 p-4">
-              <p className="text-sm font-semibold text-white">Create a team</p>
-              <p className="mt-1 text-sm text-slate-300">Start a new space for a project, client, or department.</p>
-              <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-                <Input
-                  className="h-11 rounded-[1.1rem] bg-black/25"
-                  onChange={(event) => setCreateName(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      void handleCreateRoom();
-                    }
-                  }}
-                  placeholder="Marketing approvals"
-                  value={createName}
-                />
-                <Button
-                  className="h-11 rounded-[1.1rem] px-5"
-                  disabled={isReadOnly || working === "create-room"}
-                  onClick={() => void handleCreateRoom()}
-                  type="button"
-                >
-                  {isReadOnly ? "Read-only" : working === "create-room" ? "Creating..." : "Create team"}
-                </Button>
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  className="h-11 rounded-[1.1rem] bg-black/25 pl-10"
-                  onChange={(event) => setQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      void loadRooms(event.currentTarget.value, selectedRoomId);
-                    }
-                  }}
-                  placeholder="Search teams"
-                  value={query}
-                />
-              </div>
-              <Button
-                className="h-11 rounded-[1.1rem] px-4"
-                onClick={() => void loadRooms(query, selectedRoomId)}
-                type="button"
-                variant="outline"
-              >
-                <Search className="size-4" />
-                Search
-              </Button>
-            </div>
-
-            {loading ? (
-              <TableSkeleton rows={5} />
-            ) : error ? (
-              <ErrorState
-                description={error}
-                eyebrow="Teams"
-                onAction={() => void loadRooms()}
-                title="Teams are unavailable"
-              />
-            ) : rooms.length === 0 ? (
-              <EmptyState
-                description="Create your first team or clear your search query."
-                eyebrow="Teams"
-                title="No teams found"
-              />
-            ) : (
-              <div className="space-y-3">
-                {rooms.map((room) => {
-                  const active = selectedRoom?.id === room.id;
-                  const pinned = pinnedRoomIds.includes(room.id);
-                  const canDeleteRoom = room.current_user_role === "owner" || room.current_user_role === "admin";
-
-                  return (
-                    <div
-                      className={cn(
-                        "w-full rounded-[1.25rem] border px-4 py-4 transition-all duration-300",
-                        active
-                          ? "border-orange-400/24 bg-[linear-gradient(180deg,rgba(249,115,22,0.16),rgba(255,255,255,0.03))] shadow-[0_24px_60px_-45px_rgba(249,115,22,0.45)]"
-                          : "border-white/8 bg-black/20 hover:bg-white/8",
-                      )}
-                      key={room.id}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <button className="flex-1 text-left" onClick={() => handleSelectRoom(room.id)} type="button">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-semibold text-white">{room.name}</p>
-                            {active ? <Badge>Open</Badge> : null}
-                            <Badge className={getRoomRoleBadgeClassName(room.current_user_role ?? "viewer")}>
-                              {formatRoomRole(room.current_user_role ?? "viewer")}
-                            </Badge>
-                          </div>
-                          <p className="mt-1 text-sm text-slate-300">
-                            {room.member_count} members • {room.entity_count} files • {room.pending_approvals} pending
-                          </p>
-                          <p className="mt-1 text-xs uppercase tracking-[0.18em] text-muted-foreground">
-                            Created {formatDateTime(room.created_at)}
-                          </p>
-                        </button>
-                        <div className="flex items-start gap-1">
-                          <Button onClick={() => handleTogglePin(room.id)} size="icon-sm" type="button" variant="ghost">
-                            <Pin className={`size-4 ${pinned ? "text-orange-200" : "text-slate-400"}`} />
-                          </Button>
-                          {canDeleteRoom ? (
-                            <ActionMenu
-                              items={[
-                                {
-                                  destructive: true,
-                                  disabled: isReadOnly || deletingRoomId === room.id,
-                                  icon: Trash2,
-                                  label: isReadOnly
-                                    ? "Read-only"
-                                    : deletingRoomId === room.id
-                                      ? "Deleting..."
-                                      : "Delete team",
-                                  onSelect: () => void handleDeleteRoom(room),
-                                },
-                              ]}
-                              label="Team actions"
-                            />
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+      <div className="grid items-start gap-8 xl:grid-cols-[0.9fr_1.1fr]">
+        <SectionCard className="min-w-0" description="Pick a workspace to open files and members." eyebrow="Team Workspaces" title="Workspaces">
+          {loading && rooms.length === 0 ? (
+            <TableSkeleton rows={6} />
+          ) : error && rooms.length === 0 ? (
+            <ErrorState
+              description={error}
+              eyebrow="Team Workspaces"
+              onAction={() => void loadRooms()}
+              title="Could not load workspaces"
+            />
+          ) : (
+            <WorkspaceList
+              onSearch={handleWorkspaceSearch}
+              onSelect={handleWorkspaceSelect}
+              rooms={rooms}
+              searchValue={roomQuery}
+              selectedRoomId={selectedRoom?.id ?? selectedRoomId}
+            />
+          )}
         </SectionCard>
 
         <SectionCard
-          description="Keep day-to-day actions visible and expand advanced details only when needed."
-          eyebrow="Selected team"
-          title={selectedRoom?.name ?? "Select a team"}
+          className="min-w-0"
+          description="Browse shared team files with the same simple flow as My Storage."
+          eyebrow="Workspace details"
+          title={selectedRoom?.name ?? "Select a workspace"}
         >
           {!selectedRoom ? (
             <EmptyState
-              className="border-none bg-transparent px-0 py-2 shadow-none"
-              description="Choose a team from the left to view members and files."
-              eyebrow="Team details"
-              title="No team selected"
+              actionLabel="Create Workspace"
+              className="border-none bg-transparent p-0 text-left shadow-none"
+              description="Choose a workspace from the list to manage files and collaborate with members."
+              eyebrow="Workspace details"
+              onAction={() => setCreateWorkspaceOpen(true)}
+              title="No workspace selected"
             />
           ) : (
-            <div className="space-y-4">
-              <div className="rounded-[1.3rem] border border-white/8 bg-black/20 p-4">
-                <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="min-w-0 space-y-6">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  className="h-9 rounded-lg px-3"
+                  disabled={isWriteBlocked}
+                  onClick={() => fileInputRef.current?.click()}
+                  type="button"
+                >
+                  <Upload className="size-4" />
+                  {uploading ? "Uploading..." : "Upload File"}
+                </Button>
+                <Button
+                  className="h-9 rounded-lg px-3"
+                  disabled={isWriteBlocked}
+                  onClick={() => setCreateFolderOpen(true)}
+                  type="button"
+                  variant="outline"
+                >
+                  Create Folder
+                </Button>
+                <Button
+                  className="h-9 rounded-lg px-3"
+                  disabled={isWriteBlocked}
+                  onClick={() => setInviteOpen(true)}
+                  type="button"
+                  variant="outline"
+                >
+                  <UserPlus className="size-4" />
+                  Invite Member
+                </Button>
+                <Badge variant="outline">{teamEntities.length} files</Badge>
+              </div>
+
+              <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
                   <Input
-                    className="h-11 rounded-[1.1rem] bg-black/25"
-                    onChange={(event) => setFolderName(event.target.value)}
+                    className="h-10 rounded-lg bg-black/25 pl-10"
+                    onChange={(event) => setTeamSearch(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
-                        void handleCreateFolder();
+                        void loadTeamFiles(activeParentId, event.currentTarget.value);
                       }
                     }}
-                    placeholder="Folder name"
-                    value={folderName}
+                    placeholder="Search files and folders"
+                    value={teamSearch}
                   />
-                  <Button
-                    className="h-11 rounded-[1.1rem] px-5"
-                    disabled={isReadOnly || working === "create-room-folder"}
-                    onClick={() => void handleCreateFolder()}
-                    type="button"
-                    variant="outline"
-                  >
-                    <FolderPlus className="size-4" />
-                    {isReadOnly ? "Read-only" : working === "create-room-folder" ? "Creating..." : "New folder"}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button className="h-10 rounded-lg px-4" onClick={() => void loadTeamFiles(activeParentId, teamSearch)} type="button" variant="outline">
+                    Search
                   </Button>
-                  <Button
-                    className="h-11 rounded-[1.1rem] px-5"
-                    disabled={isWriteBlocked}
-                    onClick={() => fileInputRef.current?.click()}
-                    type="button"
-                  >
-                    <Upload className="size-4" />
-                    {isReadOnly ? "Read-only" : isWriteBlocked ? "Upload disabled" : uploading ? "Uploading..." : "Upload file"}
-                  </Button>
+                  {teamSearch ? (
+                    <Button
+                      className="h-10 rounded-lg px-4"
+                      onClick={() => {
+                        setTeamSearch("");
+                        void loadTeamFiles(activeParentId, "");
+                      }}
+                      type="button"
+                      variant="ghost"
+                    >
+                      Clear
+                    </Button>
+                  ) : null}
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-4">
-                <div className="rounded-[1.1rem] border border-white/8 bg-black/20 p-3">
-                  <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Role</p>
-                  <div className="mt-2">
-                    <Badge className={getRoomRoleBadgeClassName(selectedRoom.current_user_role ?? "viewer")}>
-                      {formatRoomRole(selectedRoom.current_user_role ?? "viewer")}
-                    </Badge>
+              <Breadcrumb items={teamPath} onNavigate={(item) => void handleNavigateBreadcrumb(item)} />
+
+              {loading ? (
+                <TableSkeleton rows={8} />
+              ) : error ? (
+                <ErrorState
+                  description={error}
+                  eyebrow="Workspace files"
+                  onAction={() => void loadTeamFiles(activeParentId, teamSearch)}
+                  title="Could not load files"
+                />
+              ) : (
+                <FileExplorer
+                  downloadingEntityId={downloadingEntityId}
+                  emptyDescription="Upload files or create folders to get this workspace started."
+                  emptyEyebrow="Team Workspaces"
+                  emptyTitle="This workspace is empty"
+                  items={teamEntities}
+                  onDelete={handleDeleteEntity}
+                  onDownload={handleDownloadEntity}
+                  onOpenFolder={(entity) => void handleOpenFolder(entity)}
+                  onPreviewFile={setPreviewEntity}
+                  onSortModeChange={setSortMode}
+                  onViewModeChange={setViewMode}
+                  readOnly={isReadOnly}
+                  sortMode={sortMode}
+                  viewMode={viewMode}
+                  workingEntityId={workingEntityId}
+                />
+              )}
+
+              <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
+                <div className="vanium-glass-soft min-w-0 max-w-full space-y-3 rounded-xl p-5" ref={membersAnchorRef}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-white">Members</p>
+                    <p className="text-xs text-slate-400">
+                      Showing {Math.min(visibleMembersCount, totalMembers)} of {totalMembers} members
+                    </p>
                   </div>
+                  <div className="relative min-w-0 max-w-full overflow-x-auto overflow-y-hidden">
+                    <WorkspaceMembersTable members={visibleMembers} />
+                    {canShowMoreMembers ? (
+                      <div className="vanium-fade-bottom pointer-events-none absolute inset-x-0 bottom-0 h-12" />
+                    ) : null}
+                  </div>
+                  {canShowMoreMembers || canCollapseMembers ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canShowMoreMembers ? (
+                        <button
+                          className="vanium-pressable rounded-lg border border-white/12 bg-white/6 px-3 py-2 text-xs font-medium text-white transition-colors duration-200 hover:bg-white/10"
+                          onClick={() =>
+                            preserveScrollPosition(membersAnchorRef.current, () =>
+                              setVisibleMembersCount((current) => Math.min(current + MEMBERS_PAGE_SIZE, totalMembers)),
+                            )
+                          }
+                          type="button"
+                        >
+                          Show more
+                        </button>
+                      ) : null}
+                      {canCollapseMembers ? (
+                        <button
+                          className="vanium-pressable rounded-lg border border-white/12 bg-white/4 px-3 py-2 text-xs font-medium text-slate-200 transition-colors duration-200 hover:bg-white/8"
+                          onClick={() =>
+                            preserveScrollPosition(membersAnchorRef.current, () => setVisibleMembersCount(MEMBERS_PAGE_SIZE))
+                          }
+                          type="button"
+                        >
+                          Collapse
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
-                <div className="rounded-[1.1rem] border border-white/8 bg-black/20 p-3">
-                  <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Members</p>
-                  <p className="mt-2 text-sm font-semibold text-white">{selectedRoom.members.length}</p>
-                </div>
-                <div className="rounded-[1.1rem] border border-white/8 bg-black/20 p-3">
-                  <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Pending approvals</p>
-                  <p className="mt-2 text-sm font-semibold text-white">{selectedRoom.pending_approvals}</p>
-                </div>
-                <div className="rounded-[1.1rem] border border-white/8 bg-black/20 p-3">
-                  <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Created</p>
-                  <p className="mt-2 text-sm font-semibold text-white">{formatDateTime(selectedRoom.created_at)}</p>
+
+                <div className="min-w-0 max-w-full space-y-4">
+                  <div className="vanium-glass-soft w-full max-w-full space-y-3 rounded-xl p-5">
+                    <p className="text-sm font-semibold text-white">Workspace details</p>
+                    <p className="text-sm text-slate-300">
+                      Name: <span className="font-medium text-white">{selectedRoom.name}</span>
+                    </p>
+                    <p className="text-sm text-slate-300">
+                      Created: <span className="font-medium text-white">{formatDateTime(selectedRoom.created_at)}</span>
+                    </p>
+                    <p className="text-sm text-slate-300">
+                      Members: <span className="font-medium text-white">{selectedRoom.members.length}</span>
+                    </p>
+                  </div>
+
                 </div>
               </div>
 
-              <details className="rounded-[1.2rem] border border-white/8 bg-black/20 p-4" open>
-                <summary className="cursor-pointer list-none text-sm font-semibold text-white">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="flex items-center gap-2">
-                      <UsersRound className="size-4 text-orange-200" />
-                      Members and roles
-                    </span>
-                    <Badge variant="outline">{selectedRoom.members.length}</Badge>
-                  </div>
-                </summary>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {selectedRoom.members.length === 0 ? (
-                    <p className="text-sm text-slate-300">No member details are available yet.</p>
-                  ) : (
-                    selectedRoom.members.map((member) => (
-                      <div
-                        className="rounded-full border border-white/8 bg-black/30 px-3 py-2 text-sm text-slate-200"
-                        key={member.id}
-                      >
-                        {member.user.name ?? member.user.email} • {formatRoomRole(member.role)}
-                      </div>
-                    ))
-                  )}
-                </div>
-              </details>
-
-              <details className="rounded-[1.2rem] border border-white/8 bg-black/20 p-4" open>
-                <summary className="cursor-pointer list-none text-sm font-semibold text-white">
-                  <div className="flex items-center justify-between gap-3">
-                    <span>Team files</span>
-                    <Badge variant="outline">{roomContent.length}</Badge>
-                  </div>
-                </summary>
-                <div className="mt-4 space-y-3">
-                  {roomContent.length === 0 ? (
-                    <p className="text-sm text-slate-300">No files yet. Upload a file or create a folder.</p>
-                  ) : (
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Name</TableHead>
-                          <TableHead>Type</TableHead>
-                          <TableHead>Preview</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {roomContent.map((entity) => (
-                          <TableRow key={entity.id}>
-                            <TableCell className="whitespace-normal">
-                              {entity.type === "file" ? (
-                                <button
-                                  className="font-medium text-white transition-colors hover:text-orange-200"
-                                  onClick={() => setPreviewEntity(entity)}
-                                  type="button"
-                                >
-                                  {entity.name}
-                                </button>
-                              ) : (
-                                <p className="font-medium text-white">{entity.name}</p>
-                              )}
-                            </TableCell>
-                            <TableCell>
-                              <Badge className={getEntityTypeBadgeClassName(entity.type)}>
-                                {formatEntityType(entity.type)}
-                              </Badge>
-                            </TableCell>
-                            <TableCell>
-                              {entity.type === "file" ? (
-                                <Button
-                                  className="h-8 rounded-[0.85rem] px-3"
-                                  onClick={() => setPreviewEntity(entity)}
-                                  type="button"
-                                  variant="outline"
-                                >
-                                  Preview
-                                </Button>
-                              ) : (
-                                <span className="text-sm text-slate-300">Folder</span>
-                              )}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  )}
-                </div>
-              </details>
-
-              <details className="rounded-[1.2rem] border border-white/8 bg-black/20 p-4">
-                <summary className="cursor-pointer list-none text-sm font-semibold text-white">
-                  <div className="flex items-center justify-between gap-3">
-                    <span>Invites and approvals</span>
-                    <Badge variant="outline">{selectedRoom.pending_approvals} pending</Badge>
-                  </div>
-                </summary>
-                <p className="mt-3 text-sm text-slate-300">
-                  Invite-level details are not returned by the current endpoint. This section safely shows pending count only.
+              <div className="vanium-glass-soft min-w-0 w-full max-w-full space-y-3 rounded-xl border border-rose-400/28 bg-rose-500/10 p-5">
+                <p className="text-sm font-semibold text-rose-700 dark:text-rose-100">Danger Zone</p>
+                <p className="text-xs leading-5 text-rose-700/85 dark:text-rose-100/80">
+                  Deleting a workspace may remove shared workspace access and content for all members.
                 </p>
-              </details>
+                <Button
+                  className="h-9 w-full rounded-lg px-3 sm:w-auto"
+                  disabled={!canDeleteWorkspace || deletingWorkspace}
+                  onClick={() => setDeleteWorkspaceOpen(true)}
+                  type="button"
+                  variant="destructive"
+                >
+                  Delete Workspace
+                </Button>
+                {!canDeleteWorkspace ? (
+                  <p className="text-xs text-rose-700/78 dark:text-rose-100/78">Only the workspace owner or a master admin can delete this workspace.</p>
+                ) : null}
+              </div>
             </div>
           )}
         </SectionCard>
       </div>
-
-      <FilePreviewModal
-        entity={previewEntity}
-        onClose={() => setPreviewEntity(null)}
-        open={Boolean(previewEntity)}
-      />
     </>
   );
 }

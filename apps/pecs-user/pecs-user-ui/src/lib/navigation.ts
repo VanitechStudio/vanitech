@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { FolderKanban, HardDrive, History, House, Layers3, Trash2, UsersRound } from "lucide-react";
+import { Clock3, FolderKanban, House, Layers3, Settings2, Trash2, UsersRound } from "lucide-react";
 
 export interface NavItem {
   description: string;
@@ -28,43 +28,58 @@ export const dashboardNavSections: NavSection[] = [
         label: "Home",
       },
       {
-        description: "Your files, folders, and uploads.",
+        description: "Browse files and folders in My Storage.",
         href: "/dashboard/storage",
         icon: FolderKanban,
-        label: "My Files",
+        label: "My Storage",
       },
+    ],
+    label: "Main",
+  },
+  {
+    items: [
       {
-        description: "Shared files and folders from your teams.",
-        href: "/dashboard/shared",
-        icon: Layers3,
-        label: "Shared",
-      },
-      {
-        description: "Team spaces, members, and collaboration.",
+        description: "Team workspaces for collaboration and shared files.",
         href: "/dashboard/rooms",
         icon: UsersRound,
-        label: "Teams",
+        label: "Team Workspaces",
       },
       {
-        description: "Your latest activity across files and teams.",
-        href: "/dashboard/activity",
-        icon: History,
-        label: "Activity",
+        description: "Files and folders that others shared with you.",
+        href: "/dashboard/shared",
+        icon: Layers3,
+        label: "Shared with me",
+      },
+    ],
+    label: "Work",
+  },
+  {
+    items: [
+      {
+        description: "Recently opened and recently edited files.",
+        href: "/dashboard/recent",
+        icon: Clock3,
+        label: "Recent",
       },
       {
-        description: "Restore or permanently delete items.",
+        description: "Restore or permanently remove deleted files.",
         href: "/dashboard/trash",
         icon: Trash2,
         label: "Trash",
       },
+    ],
+    label: "History",
+  },
+  {
+    items: [
       {
-        description: "Plan and storage quota details.",
-        href: "/dashboard/plan",
-        icon: HardDrive,
-        label: "Storage / Plan",
+        description: "Profile, preferences, and account options.",
+        href: "/dashboard/settings",
+        icon: Settings2,
+        label: "Settings",
       },
     ],
-    label: "Main",
+    label: "Account",
   },
 ];
 
@@ -76,16 +91,20 @@ const routeMeta: Record<string, RouteMeta> = {
     label: "Home",
   },
   "/dashboard/activity": {
-    description: "Recent actions from your files and teams.",
+    description: "Recent actions from your files and team workspaces.",
     label: "Activity",
+  },
+  "/dashboard/recent": {
+    description: "Quick access to the files and actions you opened recently.",
+    label: "Recent",
   },
   "/dashboard/plan": {
     description: "Your plan, quota, and storage usage.",
-    label: "Storage / Plan",
+    label: "Storage Plan",
   },
   "/dashboard/rooms": {
-    description: "Open team spaces, pin favorites, and collaborate.",
-    label: "Teams",
+    description: "Open team workspaces, pin favorites, and collaborate.",
+    label: "Team Workspaces",
   },
   "/dashboard/settings": {
     description: "Profile, preferences, and account details.",
@@ -93,14 +112,14 @@ const routeMeta: Record<string, RouteMeta> = {
   },
   "/dashboard/shared": {
     description: "Shared files and folders from teams you can access.",
-    label: "Shared",
+    label: "Shared with me",
   },
   "/dashboard/storage": {
     description: "Browse and manage your files.",
-    label: "My Files",
+    label: "My Storage",
   },
   "/dashboard/trash": {
-    description: "Restore or permanently delete trashed items.",
+    description: "Restore or permanently remove deleted files.",
     label: "Trash",
   },
 };

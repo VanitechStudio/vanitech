@@ -12,6 +12,7 @@ export type ApprovalStatus = "pending" | "approved" | "rejected" | (string & {})
 export type EntityType = "file" | "folder" | (string & {});
 export type RoomRole = "owner" | "editor" | "approver" | "viewer" | "admin" | (string & {});
 export type RoomApprovalPolicy = "owner_auto_approve" | "strict_review" | "no_approval" | (string & {});
+export type SharedPermissionRole = "viewer" | "editor" | (string & {});
 
 export interface AdminUser {
   id: string;
@@ -131,6 +132,21 @@ export interface RecentWorkspaceItem {
   preview_available: boolean;
 }
 
+export interface SharedWithMeItem {
+  id: string;
+  name: string;
+  type: EntityType;
+  owner: string;
+  updated_at?: string | null;
+  permission: SharedPermissionRole;
+}
+
+export interface UserLookupItem {
+  id: string;
+  display_name: string;
+  email: string;
+}
+
 export interface StorageUsageResponse {
   workspace_id: string;
   storage_used_bytes: number;
@@ -232,6 +248,29 @@ export interface RegisterResponse {
   message: string;
   email: string;
   verification_email_sent: boolean;
+}
+
+export interface InviteValidationResponse {
+  valid: boolean;
+  status: "valid" | "invalid" | "unused" | "used" | "expired" | "revoked" | (string & {});
+  message: string;
+  label?: string | null;
+  target_email?: string | null;
+  max_uses?: number | null;
+  uses_count?: number | null;
+  remaining_uses?: number | null;
+  expires_at?: string | null;
+}
+
+export interface PublicLandingAssetItem {
+  key: string;
+  title?: string | null;
+  description?: string | null;
+  image_url?: string | null;
+}
+
+export interface PublicLandingResponse {
+  assets: Record<string, PublicLandingAssetItem>;
 }
 
 export interface VerifyEmailResponse {

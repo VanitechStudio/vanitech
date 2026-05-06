@@ -1,6 +1,6 @@
 "use client";
 
-import { HardDrive, Layers3, RefreshCw, ShieldCheck, UserRound, WandSparkles } from "lucide-react";
+import { HardDrive, Layers3, ShieldCheck, UserRound, WandSparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -10,11 +10,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { getEntities, getHealthStatus, getMe, getRooms, updateMe } from "@/lib/api";
 import { getSessionClaims } from "@/lib/auth";
 import { formatBytes, formatDateTime, formatPlanLabel } from "@/lib/format";
+import { isThemeMode, THEME_OPTIONS } from "@/lib/theme";
 import type { AdminUser, EntitySummary, HealthStatus, RoomSummary } from "@/lib/types";
+import { useTheme } from "@/providers/theme-provider";
 
 const PREFERENCES_STORAGE_KEY = "pecs.user.preferences";
 
@@ -38,6 +41,18 @@ function getStatusBadgeClassName(status: HealthStatus["status"]) {
   }
 
   return "border border-red-400/20 bg-red-500/14 text-red-100";
+}
+
+function getWorkspaceStatusLabel(status: HealthStatus["status"] | null | undefined) {
+  if (status === "ready") {
+    return "Active";
+  }
+
+  if (status === "ok") {
+    return "Limited";
+  }
+
+  return "Unavailable";
 }
 
 function readSavedPreferences() {
@@ -64,6 +79,7 @@ function readSavedPreferences() {
 export default function SettingsPage() {
   const { toast } = useToast();
   const claims = getSessionClaims();
+  const { resolvedTheme, setThemeMode, themeMode } = useTheme();
 
   const [error, setError] = useState<string | null>(null);
   const [healthStatus, setHealthStatus] = useState<HealthStatus | null>(null);
@@ -75,7 +91,11 @@ export default function SettingsPage() {
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [savingProfile, setSavingProfile] = useState(false);
 
-  const healthLabel = healthStatus?.status.toUpperCase() ?? "DOWN";
+  const workspaceStatusValue = healthStatus?.status === "down" ? "Unavailable" : "Active";
+  const workspaceStatusDescription =
+    healthStatus?.status === "down"
+      ? "Your workspace is temporarily unavailable."
+      : "Your workspace is active and available.";
 
   async function loadSettings() {
     setLoading(true);
@@ -106,6 +126,17 @@ export default function SettingsPage() {
     void loadSettings();
   }, []);
 
+  useEffect(() => {
+    function handleRefreshRequest() {
+      void loadSettings();
+    }
+
+    window.addEventListener("vanium:page-refresh-request", handleRefreshRequest);
+    return () => {
+      window.removeEventListener("vanium:page-refresh-request", handleRefreshRequest);
+    };
+  }, []);
+
   function updatePreferences(nextPreferences: WorkspacePreferences) {
     setPreferences(nextPreferences);
 
@@ -116,6 +147,19 @@ export default function SettingsPage() {
     toast({
       description: "Saved to this device.",
       title: "Preferences updated",
+      tone: "success",
+    });
+  }
+
+  function handleThemeModeChange(value: string) {
+    if (!isThemeMode(value)) {
+      return;
+    }
+
+    setThemeMode(value);
+    toast({
+      title: "Theme updated",
+      description: "Your theme preference has been saved on this device.",
       tone: "success",
     });
   }
@@ -174,59 +218,54 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader
-        actions={
-          <Button className="h-11 rounded-[1.15rem] px-5" onClick={() => void loadSettings()} type="button" variant="outline">
-            <RefreshCw className="size-4" />
-            Refresh
-          </Button>
-        }
         badges={[
           { label: "Account connected", tone: "success" },
           { label: "Preferences saved on this device", tone: "neutral" },
         ]}
-        description="Manage your account details and workspace preferences."
+        description="Manage your account details and customize how Vanium feels."
         meta={[
           { label: "Plan", value: profile?.plan ? formatPlanLabel(profile.plan) : "Not set" },
           { label: "Storage used", value: formatBytes(profile?.storage_used ?? 0) },
-          { label: "System", value: healthLabel },
+          { label: "Workspace", value: workspaceStatusValue },
         ]}
         title="Profile & Settings"
       />
 
-      {loading ? (
-        <LoadingPanel
-          description="Loading your account and workspace preferences."
-          title="Preparing settings"
-        />
-      ) : error ? (
-        <ErrorState
-          description={error}
-          eyebrow="Profile & Settings"
-          onAction={() => void loadSettings()}
-          title="Settings could not be loaded"
-        />
-      ) : (
-        <>
-          <section className="relative overflow-hidden rounded-[2.1rem] border border-white/8 bg-[linear-gradient(145deg,rgba(11,22,39,0.95),rgba(9,17,30,0.9))] p-6 shadow-[0_30px_95px_-60px_rgba(8,15,30,0.95)] sm:p-8">
+      <div className="mt-8">
+        {loading ? (
+          <LoadingPanel
+            description="Loading your account and workspace preferences."
+            title="Preparing settings"
+          />
+        ) : error ? (
+          <ErrorState
+            description={error}
+            eyebrow="Profile & Settings"
+            onAction={() => void loadSettings()}
+            title="Settings could not be loaded"
+          />
+        ) : (
+          <div className="space-y-12">
+          <section className="vanium-glass-elevated relative min-w-0 overflow-hidden rounded-[2.1rem] p-6 sm:p-8">
             <div className="absolute top-0 right-0 h-48 w-48 rounded-full bg-orange-500/16 blur-3xl" />
             <div className="absolute bottom-0 left-8 h-36 w-36 rounded-full bg-sky-500/10 blur-3xl" />
-            <div className="relative grid gap-8 xl:grid-cols-[1.08fr_0.92fr] xl:items-start">
-              <div className="space-y-6">
+            <div className="relative grid gap-8 xl:grid-cols-[1.08fr_0.92fr] xl:items-start [&>*]:min-w-0">
+              <div className="min-w-0 space-y-6">
                 <div className="space-y-3">
-                  <p className="text-[0.72rem] font-semibold uppercase tracking-[0.24em] text-orange-300/85">Account</p>
+                  <p className="text-[0.72rem] font-semibold uppercase tracking-[0.24em] text-orange-300/85">Your account</p>
                   <div>
-                    <h2 className="text-[1.9rem] font-semibold tracking-tight text-white">
+                    <h2 className="break-words text-[1.9rem] font-semibold tracking-tight text-white">
                       {profile?.name ?? "Your profile"}
                     </h2>
                     <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">
-                      Keep your display name and preferences up to date so Vanium stays personal.
+                      Keep your profile details up to date so your workspace stays clear and personal.
                     </p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   <Badge className={getStatusBadgeClassName(healthStatus?.status ?? "down")}>
-                    {healthStatus?.status ?? "down"}
+                    {getWorkspaceStatusLabel(healthStatus?.status)}
                   </Badge>
                   <Badge variant="outline">{profile?.plan ? formatPlanLabel(profile.plan) : "Plan"}</Badge>
                   <Badge variant="outline">{profile?.account_type ?? "Account"}</Badge>
@@ -235,7 +274,7 @@ export default function SettingsPage() {
                   </Badge>
                 </div>
 
-                <div className="rounded-[1.5rem] border border-white/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.06),rgba(255,255,255,0.03))] p-5">
+                <div className="vanium-glass-soft rounded-[1.5rem] p-5">
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <p className="text-sm font-semibold text-white">Display name</p>
@@ -249,7 +288,7 @@ export default function SettingsPage() {
                   </div>
                   <div className="mt-4 flex flex-col gap-3 sm:flex-row">
                     <Input
-                      className="h-11 rounded-[1.15rem] bg-black/25"
+                      className="h-11 min-w-0 rounded-[1.15rem] bg-black/25"
                       maxLength={120}
                       onChange={(event) => setNameDraft(event.target.value)}
                       onKeyDown={(event) => {
@@ -272,7 +311,7 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <div className="rounded-[1.95rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.07),rgba(255,255,255,0.03))] p-6 shadow-[0_24px_70px_-50px_rgba(8,15,30,0.95)]">
+              <div className="vanium-glass-soft min-w-0 rounded-[1.95rem] p-6">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-orange-300/85">Summary</p>
@@ -284,11 +323,11 @@ export default function SettingsPage() {
                 <div className="mt-5 space-y-3">
                   <div className="rounded-[1.35rem] border border-white/8 bg-black/20 px-4 py-4">
                     <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Email</p>
-                    <p className="mt-2 text-sm font-semibold text-white">{profile?.email ?? "Not available"}</p>
+                    <p className="mt-2 break-all text-sm font-semibold text-white">{profile?.email ?? "Not available"}</p>
                   </div>
                   <div className="rounded-[1.35rem] border border-white/8 bg-black/20 px-4 py-4">
                     <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Role</p>
-                    <p className="mt-2 text-sm font-semibold text-white">{claims?.role ?? profile?.role ?? "User"}</p>
+                    <p className="mt-2 break-words text-sm font-semibold text-white">{claims?.role ?? profile?.role ?? "User"}</p>
                   </div>
                   <div className="rounded-[1.35rem] border border-white/8 bg-black/20 px-4 py-4">
                     <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Storage used</p>
@@ -309,52 +348,84 @@ export default function SettingsPage() {
             </div>
           </section>
 
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              description="Workspace service status."
-              icon={ShieldCheck}
-              label="System"
-              tone="emerald"
-              value={healthLabel}
-            />
-            <StatCard
-              description="Rooms currently available to you."
-              icon={Layers3}
-              label="Rooms"
-              tone="orange"
-              value={rooms.length}
-            />
-            <StatCard
-              description="Top-level items in My Files."
-              icon={HardDrive}
-              label="Root items"
-              tone="sky"
-              value={rootEntities.length}
-            />
-            <StatCard
-              description="Current account plan."
-              icon={UserRound}
-              label="Plan"
-              tone="amber"
-              value={profile?.plan ? formatPlanLabel(profile.plan) : "Not set"}
-            />
+          <div className="grid gap-8 md:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0">
+            <div className="min-w-0">
+              <StatCard
+                description={workspaceStatusDescription}
+                icon={ShieldCheck}
+                label="Workspace"
+                tone={healthStatus?.status === "down" ? "amber" : "emerald"}
+                value={workspaceStatusValue}
+              />
+            </div>
+            <div className="min-w-0">
+              <StatCard
+                description="Team workspaces available to your account."
+                icon={Layers3}
+                label="Team Workspaces"
+                tone="orange"
+                value={rooms.length}
+              />
+            </div>
+            <div className="min-w-0">
+              <StatCard
+                description="Files and folders in My Storage."
+                icon={HardDrive}
+                label="My Storage"
+                tone="sky"
+                value={rootEntities.length}
+              />
+            </div>
+            <div className="min-w-0">
+              <StatCard
+                description="Current workspace plan."
+                icon={UserRound}
+                label="Plan"
+                tone="amber"
+                value={profile?.plan ? formatPlanLabel(profile.plan) : "Not set"}
+              />
+            </div>
           </div>
 
-          <Card className="bg-[linear-gradient(180deg,rgba(255,255,255,0.07),rgba(255,255,255,0.03))]">
+          <Card className="min-w-0 bg-[var(--glass-surface-soft)]">
             <CardHeader className="gap-3">
               <div>
                 <p className="text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-orange-300/85">Preferences</p>
-                <CardTitle className="mt-2 text-[1.35rem] text-white">Workspace behavior</CardTitle>
+                <CardTitle className="mt-2 text-[1.35rem] text-white">Workspace preferences</CardTitle>
               </div>
               <CardDescription>
-                These preferences only affect your experience on this device.
+                Customize how Vanium feels on this device.
               </CardDescription>
             </CardHeader>
-            <CardContent className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-[1.4rem] border border-white/8 bg-black/20 p-4">
-                <p className="text-sm font-semibold text-white">Compact cards</p>
+            <CardContent className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
+              <div className="min-w-0 rounded-[1.4rem] border border-white/10 bg-black/20 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+                <p className="text-sm font-semibold text-white">Theme</p>
                 <p className="mt-2 text-sm leading-6 text-slate-300">
-                  Show denser cards on dashboard and workspace pages.
+                  Choose Light, Dark, or follow your browser/system setting.
+                </p>
+                <div className="mt-4 space-y-2">
+                  <Select onValueChange={handleThemeModeChange} value={themeMode}>
+                    <SelectTrigger className="h-10 w-full rounded-[1.05rem] bg-black/25 px-3">
+                      <SelectValue placeholder="Select theme mode" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {THEME_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-slate-400">
+                    Active theme: {resolvedTheme === "dark" ? "Dark" : "Light"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="min-w-0 rounded-[1.4rem] border border-white/10 bg-black/20 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+                <p className="text-sm font-semibold text-white">Show compact layout</p>
+                <p className="mt-2 text-sm leading-6 text-slate-300">
+                  Reduce card spacing in dashboard and workspace views.
                 </p>
                 <div className="mt-4">
                   <Button
@@ -373,10 +444,10 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <div className="rounded-[1.4rem] border border-white/8 bg-black/20 p-4">
-                <p className="text-sm font-semibold text-white">Relative timestamps</p>
+              <div className="min-w-0 rounded-[1.4rem] border border-white/10 bg-black/20 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+                <p className="text-sm font-semibold text-white">Show “x minutes ago” timestamps</p>
                 <p className="mt-2 text-sm leading-6 text-slate-300">
-                  Keep “x minutes ago” labels visible alongside full dates.
+                  Show relative time labels alongside full date and time.
                 </p>
                 <div className="mt-4">
                   <Button
@@ -396,8 +467,9 @@ export default function SettingsPage() {
               </div>
             </CardContent>
           </Card>
-        </>
-      )}
+          </div>
+        )}
+      </div>
     </>
   );
 }

@@ -26,20 +26,20 @@ export function QuickActionCard({
   return (
     <div
       className={cn(
-        "rounded-[1.35rem] border border-white/10 bg-black/20 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]",
+        "vanium-glass-soft vanium-hover-lift rounded-[1.35rem] p-6",
         className,
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-white">{label}</p>
-          <p className="mt-2 text-sm leading-6 text-slate-300">{description}</p>
+          <p className="mt-2 text-sm leading-6 text-slate-300/78">{description}</p>
         </div>
-        <div className="rounded-[0.95rem] border border-orange-400/20 bg-orange-500/12 p-2.5 text-orange-100">
+        <div className="vanium-icon-aura rounded-[0.95rem] border border-orange-400/20 bg-orange-500/12 p-3 text-orange-100">
           <Icon className="size-4" />
         </div>
       </div>
-      <div className="mt-4">
+      <div className="mt-5">
         {href ? (
           disabled ? (
             <Button className="h-10 rounded-[0.95rem] px-4" disabled type="button" variant="outline">
@@ -52,7 +52,7 @@ export function QuickActionCard({
           )
         ) : (
           <Button className="h-10 rounded-[0.95rem] px-4" disabled={disabled} onClick={onClick} type="button" variant="outline">
-            Run
+            {label}
           </Button>
         )}
       </div>

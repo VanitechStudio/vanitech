@@ -582,7 +582,7 @@ def provision_tenant_flow(
             connector_kwargs = {
                 "base_url": product.base_url,
                 "api_key": settings.pecs_connector_api_key,
-                "product_code": product.code,
+                "product_code": settings.pecs_connector_product_code,
                 "timeout": settings.pecs_connector_timeout_seconds,
             }
 

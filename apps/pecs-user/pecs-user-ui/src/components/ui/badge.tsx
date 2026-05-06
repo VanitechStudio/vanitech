@@ -15,9 +15,9 @@ const badgeVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 [a]:hover:bg-destructive/20",
         outline:
-          "border-white/10 bg-white/6 text-white [a]:hover:bg-white/10 [a]:hover:text-white",
+          "border-white/10 bg-white/6 text-[var(--text-strong)] [a]:hover:bg-white/10 [a]:hover:text-[var(--text-strong)]",
         ghost:
-          "bg-transparent text-slate-300 shadow-none hover:bg-white/6 hover:text-white",
+          "bg-transparent text-[var(--text-subtle)] shadow-none hover:bg-white/6 hover:text-[var(--text-strong)]",
         link: "text-primary underline-offset-4 hover:underline",
       },
     },

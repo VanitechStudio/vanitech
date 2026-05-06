@@ -1,0 +1,14 @@
+services:
+  vanium-admin-ui:
+    container_name: vanium-admin-ui
+    image: vanium-admin-ui
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${ADMIN_UI_HOST_PORT:-3210}:3000"
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-https://api.vanium.cloud}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://vpanel.vanium.cloud}
+      NODE_ENV: production
+    restart: unless-stopped

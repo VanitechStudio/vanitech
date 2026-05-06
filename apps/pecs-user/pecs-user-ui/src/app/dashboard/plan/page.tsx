@@ -35,7 +35,7 @@ export default function PlanPage() {
         actions={
           <Button className="h-11 rounded-[1.1rem] px-5" onClick={() => void refreshSummary()} type="button" variant="outline">
             <RefreshCw className="size-4" />
-            {loadingSummary ? "Refreshing..." : "Refresh"}
+            {loadingSummary ? "Refreshing..." : "Refresh data"}
           </Button>
         }
         badges={[
@@ -48,7 +48,7 @@ export default function PlanPage() {
           { label: "Used", value: formatBytes(usedBytes) },
           { label: "Quota", value: quotaBytes > 0 ? formatBytes(quotaBytes) : "Not set" },
         ]}
-        title="Storage / Plan"
+        title="Storage Plan"
       />
 
       <div className="grid gap-6 xl:grid-cols-[1.08fr_0.92fr]">
@@ -57,7 +57,7 @@ export default function PlanPage() {
           onCtaClick={() =>
             toast({
               title: "Upgrade flow coming soon",
-              description: "Plan upgrades will be connected in Phase 5B.",
+              description: "Plan upgrades are being prepared and will be available soon.",
               tone: "success",
             })
           }
@@ -73,26 +73,26 @@ export default function PlanPage() {
           title="What this means"
         >
           <div className="space-y-3">
-            <div className="rounded-[1.2rem] border border-white/8 bg-black/20 p-4">
+            <div className="rounded-[1.2rem] border border-white/10 bg-black/20 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
               <p className="text-sm font-semibold text-white">Usage health</p>
               <p className="mt-2 text-sm text-slate-300">
                 You are using <span className="font-semibold text-slate-100">{percent}%</span> of your quota.
               </p>
             </div>
-            <div className="rounded-[1.2rem] border border-white/8 bg-black/20 p-4">
+            <div className="rounded-[1.2rem] border border-white/10 bg-black/20 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
               <p className="text-sm font-semibold text-white">Remaining space</p>
               <p className="mt-2 text-sm text-slate-300">
                 {quotaBytes > 0 ? formatBytes(remainingBytes) : "Quota is not configured yet."}
               </p>
             </div>
             <Button asChild className="h-10 rounded-[0.95rem] px-4" type="button" variant="outline">
-              <Link href="/dashboard/storage">Open My Files</Link>
+              <Link href="/dashboard/storage">Open My Storage</Link>
             </Button>
           </div>
         </SectionCard>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
         <StatCard
           description="Total file storage currently in use."
           icon={HardDrive}
@@ -123,15 +123,11 @@ export default function PlanPage() {
         />
       </div>
 
-      <SectionCard
-        description="This page is intentionally simple and user-first."
-        eyebrow="Next"
-        title="Upcoming plan features"
-      >
+      <SectionCard description="Features we are preparing next for plan management." eyebrow="Coming soon" title="Plan features">
         <div className="flex flex-wrap gap-2">
-          <Badge variant="outline">Billing UI (Phase 5B)</Badge>
-          <Badge variant="outline">Usage alerts (Phase 5B)</Badge>
-          <Badge variant="outline">Upgrade checkout (Phase 5C+)</Badge>
+          <Badge variant="outline">Billing</Badge>
+          <Badge variant="outline">Usage alerts</Badge>
+          <Badge variant="outline">Plan upgrades</Badge>
         </div>
       </SectionCard>
     </>

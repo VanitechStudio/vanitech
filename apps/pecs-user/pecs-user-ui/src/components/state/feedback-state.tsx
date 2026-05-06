@@ -26,12 +26,12 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "rounded-[1.8rem] border border-dashed border-white/12 bg-[#0b1627]/82 px-6 py-12 text-center shadow-[0_18px_60px_-45px_rgba(8,15,30,0.95)] backdrop-blur-xl",
+        "vanium-glass rounded-[1.8rem] border-dashed border-white/14 px-6 py-12 text-center",
         className,
       )}
     >
       <div className="mx-auto flex max-w-md flex-col items-center gap-4">
-        <div className="rounded-full bg-orange-500/14 p-3 text-orange-100">
+        <div className="vanium-icon-aura rounded-full bg-orange-500/14 p-3 text-orange-100">
           <Icon className="size-5" />
         </div>
         <div className="space-y-2">
@@ -55,7 +55,7 @@ export function ErrorState({
   actionLabel = "Try again",
   className,
   description,
-  eyebrow = "System Notice",
+  eyebrow = "Notice",
   icon: Icon = AlertTriangle,
   onAction,
   title,
@@ -63,12 +63,12 @@ export function ErrorState({
   return (
     <div
       className={cn(
-        "rounded-[1.8rem] border border-red-400/18 bg-red-500/10 px-6 py-10 text-center shadow-[0_18px_60px_-45px_rgba(127,29,29,0.5)] backdrop-blur-xl",
+        "rounded-[1.8rem] border border-red-400/22 bg-red-500/10 px-6 py-10 text-center shadow-[0_22px_62px_-45px_rgba(127,29,29,0.6)] backdrop-blur-xl",
         className,
       )}
     >
       <div className="mx-auto flex max-w-md flex-col items-center gap-4">
-        <div className="rounded-full bg-red-500/14 p-3 text-red-100">
+        <div className="rounded-full bg-red-500/16 p-3 text-red-100 shadow-[0_12px_35px_-22px_rgba(220,38,38,0.75)]">
           <Icon className="size-5" />
         </div>
         <div className="space-y-2">
@@ -100,12 +100,12 @@ export function LoadingPanel({
   return (
     <div
       className={cn(
-        "rounded-[1.8rem] border border-white/10 bg-[#0b1627]/84 px-6 py-12 text-center shadow-[0_18px_60px_-45px_rgba(8,15,30,0.95)] backdrop-blur-xl",
+        "vanium-glass rounded-[1.8rem] px-6 py-12 text-center",
         className,
       )}
     >
       <div className="mx-auto flex max-w-md flex-col items-center gap-4">
-        <div className="rounded-full bg-orange-500/14 p-3 text-orange-100">
+        <div className="vanium-icon-aura rounded-full bg-orange-500/14 p-3 text-orange-100">
           <LoaderCircle className="size-5 animate-spin" />
         </div>
         <div className="space-y-2">
@@ -122,9 +122,9 @@ export function LoadingPanel({
 
 export function MetricsSkeleton() {
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
       {Array.from({ length: 4 }).map((_, index) => (
-        <div className="overflow-hidden rounded-[1.8rem] border border-white/8 bg-[#0b1627]/82 p-5" key={index}>
+        <div className="vanium-glass-soft overflow-hidden rounded-[1.8rem] p-5" key={index}>
           <div className="space-y-4 animate-pulse">
             <div className="h-3 w-24 rounded-full bg-white/10" />
             <div className="flex items-end justify-between gap-4">
@@ -141,7 +141,7 @@ export function MetricsSkeleton() {
 
 export function TableSkeleton({ rows = 6 }: { rows?: number }) {
   return (
-    <div className="overflow-hidden rounded-[1.5rem] border border-white/8 bg-[#0b1627]/86 shadow-[0_24px_70px_-48px_rgba(8,15,30,0.95)]">
+    <div className="vanium-glass overflow-hidden rounded-[1.5rem]">
       <div className="grid grid-cols-5 gap-4 border-b border-white/8 bg-white/4 px-4 py-3">
         {Array.from({ length: 5 }).map((_, index) => (
           <div className="h-3 animate-pulse rounded-full bg-white/10" key={index} />

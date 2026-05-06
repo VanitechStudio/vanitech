@@ -49,7 +49,7 @@ services:
       context: ../frontend
       dockerfile: Dockerfile
       args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://127.0.0.1:8101}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/}
         FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-https://vanicore.vanitech.pro}
     restart: unless-stopped
     env_file:
@@ -57,7 +57,7 @@ services:
         required: false
     environment:
       FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-https://vanicore.vanitech.pro}
-      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://127.0.0.1:8101}
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/}
     depends_on:
       vanicore-backend:
         condition: service_healthy

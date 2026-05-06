@@ -147,7 +147,7 @@ function VerifyEmailPageContent() {
                 Confirm your email to unlock your workspace.
               </h1>
               <p className="text-sm leading-7 text-white/68 sm:text-base">
-                Verification keeps Vanium access secure and predictable during public alpha.
+                Verification keeps Vanium access secure and trusted.
               </p>
             </div>
           </div>
@@ -174,7 +174,7 @@ function VerifyEmailPageContent() {
               </h2>
               <p className="text-sm leading-6 text-slate-300">
                 {state === "success"
-                  ? "Your account is verified and ready."
+                  ? "Your account is verified and active."
                   : "Use your email to request another verification link if needed."}
               </p>
             </div>
@@ -183,7 +183,7 @@ function VerifyEmailPageContent() {
               <div className="rounded-[1.35rem] border border-emerald-400/20 bg-emerald-500/12 px-4 py-3 text-sm text-emerald-100">
                 <div className="flex items-center gap-2 font-semibold">
                   <CheckCircle2 className="size-4" />
-                  {message ?? "Email verified. Your workspace is ready."}
+                  {message ?? "Email verified. Your workspace is active."}
                 </div>
               </div>
             ) : null}

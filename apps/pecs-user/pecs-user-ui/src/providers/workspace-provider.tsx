@@ -96,7 +96,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const isReadOnly = isSuspended;
   const isWriteBlocked = isReadOnly || isQuotaExceeded;
   const writeBlockReason = isReadOnly
-    ? "This workspace is read-only because tenant access is suspended."
+    ? "This workspace is read-only because workspace access is suspended."
     : isQuotaExceeded
       ? "Storage quota exceeded."
       : null;

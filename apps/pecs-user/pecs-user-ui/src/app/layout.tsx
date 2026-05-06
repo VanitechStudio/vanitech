@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono, Manrope } from "next/font/google";
 
+import { getThemeInitScript } from "@/lib/theme";
+import { ThemeProvider } from "@/providers/theme-provider";
 import { ToastProvider } from "@/providers/toast-provider";
 
 import "./globals.css";
@@ -19,14 +21,25 @@ export const metadata: Metadata = {
   title: "Vanium | Vanitech",
   description: "Vanium user workspace for files, teams, and shared activity.",
   icons: {
-    apple: "/branding/Vanium_Icon%20Only.png",
-    icon: [
+    apple: [
       {
+        sizes: "180x180",
         type: "image/png",
-        url: "/branding/Vanium_Icon%20Only.png",
+        url: "/apple-icon.png",
       },
     ],
-    shortcut: "/branding/Vanium_Icon%20Only.png",
+    icon: [
+      {
+        sizes: "any",
+        url: "/favicon.ico",
+      },
+      {
+        sizes: "512x512",
+        type: "image/png",
+        url: "/icon.png",
+      },
+    ],
+    shortcut: "/favicon.ico",
   },
 };
 
@@ -35,13 +48,19 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const themeInitScript = getThemeInitScript();
+
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${manrope.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full font-sans text-foreground antialiased">
-        <ToastProvider>{children}</ToastProvider>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <ThemeProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

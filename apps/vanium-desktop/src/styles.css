@@ -1,0 +1,140 @@
+:root {
+  color-scheme: dark;
+  font-family: "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: radial-gradient(1200px 600px at 10% 0%, rgba(255, 106, 0, 0.18), transparent 55%),
+    radial-gradient(1000px 560px at 100% 100%, rgba(59, 130, 246, 0.1), transparent 60%),
+    #0b1019;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+body {
+  color: #e8edf5;
+}
+
+#app {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 28px;
+}
+
+.shell-card {
+  width: min(560px, 100%);
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(12, 18, 28, 0.72);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+  padding: 30px;
+  transition: border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.shell-card.offline {
+  border-color: rgba(255, 106, 0, 0.45);
+  box-shadow: 0 24px 70px rgba(255, 106, 0, 0.2);
+}
+
+.brand-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ff8a2a 0%, #ff6a00 100%);
+  box-shadow: 0 0 18px rgba(255, 106, 0, 0.55);
+}
+
+.brand-name {
+  margin: 0;
+  color: #f6f8fb;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+#status-title {
+  margin: 0 0 8px;
+  color: #ffffff;
+  font-size: clamp(1.6rem, 2vw, 1.95rem);
+  line-height: 1.2;
+}
+
+#status-text {
+  margin: 0;
+  color: rgba(231, 238, 249, 0.82);
+  line-height: 1.55;
+}
+
+.loader {
+  margin-top: 18px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 3px solid rgba(255, 255, 255, 0.2);
+  border-top-color: #ff6a00;
+  animation: spin 0.8s linear infinite;
+}
+
+.actions {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.hidden {
+  display: none;
+}
+
+button,
+a {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 10px 14px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+
+button {
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(180deg, #ff7c1f 0%, #ff6a00 100%);
+  border-color: rgba(255, 106, 0, 0.75);
+  box-shadow: 0 8px 22px rgba(255, 106, 0, 0.35);
+}
+
+button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px rgba(255, 106, 0, 0.4);
+}
+
+a {
+  color: #e6edf8;
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+a:hover {
+  border-color: rgba(255, 255, 255, 0.35);
+  transform: translateY(-1px);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

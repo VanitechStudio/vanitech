@@ -1,0 +1,33 @@
+version: "3.8"
+
+services:
+  minio:
+    image: minio/minio:latest
+    command: server /data/minio --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: vanitech
+      MINIO_ROOT_PASSWORD: supersecret123
+    volumes:
+      - type: bind
+        source: /data/minio
+        target: /data/minio
+    networks:
+      - minio_net
+    ports:
+      - target: 9000
+        published: 9100
+        protocol: tcp
+        mode: ingress
+      - target: 9001
+        published: 9101
+        protocol: tcp
+        mode: ingress
+    deploy:
+      replicas: 2
+      placement:
+        constraints:
+          - node.labels.storage == true
+
+networks:
+  minio_net:
+    driver: overlay

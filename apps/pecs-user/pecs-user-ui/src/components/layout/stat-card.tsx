@@ -35,9 +35,9 @@ export function StatCard({
   value,
 }: StatCardProps) {
   return (
-    <Card className="group relative overflow-hidden bg-[linear-gradient(180deg,rgba(255,255,255,0.06),rgba(255,255,255,0.02))] transition-all duration-300 hover:-translate-y-1 hover:bg-[linear-gradient(180deg,rgba(255,255,255,0.08),rgba(255,255,255,0.03))]">
+    <Card className="group relative overflow-hidden bg-[var(--glass-surface-soft)] py-5 hover:shadow-[var(--glass-shadow-lg)]">
       <div className={cn("absolute top-0 right-0 h-24 w-24 rounded-full blur-3xl", glowClassName[tone])} />
-      <CardHeader className="relative gap-4">
+      <CardHeader className="relative gap-4 px-5">
         <div className="flex items-start justify-between gap-4">
           <div>
             <CardDescription className="text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
@@ -45,12 +45,12 @@ export function StatCard({
             </CardDescription>
             <CardTitle className="mt-3 text-3xl text-white">{value}</CardTitle>
           </div>
-          <div className={cn("rounded-[1.15rem] p-3 shadow-[0_20px_40px_-30px_rgba(8,15,30,0.9)]", toneClassName[tone])}>
+          <div className={cn("rounded-[1.15rem] p-3 shadow-[0_20px_40px_-30px_rgba(8,15,30,0.9)] transition-transform duration-200 group-hover:scale-[1.03]", toneClassName[tone])}>
             <Icon className="size-5" />
           </div>
         </div>
       </CardHeader>
-      <CardContent className="relative">
+      <CardContent className="relative px-5">
         <p className="max-w-[28ch] text-sm leading-6 text-muted-foreground">{description}</p>
       </CardContent>
     </Card>

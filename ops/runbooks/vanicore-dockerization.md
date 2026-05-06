@@ -106,7 +106,7 @@ Use `apps/vanicore/infra/.env.example` as template for Compose values.
 
 Key values for subdomain prep:
 - `FRONTEND_PUBLIC_URL=https://vanicore.vanitech.pro`
-- `VITE_API_BASE_URL=http://127.0.0.1:8101` (or your routed backend URL later)
+- `VITE_API_BASE_URL=/` (same-origin API path via frontend proxy)
 - `BACKEND_CORS_ORIGINS=... ,https://vanicore.vanitech.pro`
 - `PECS_INTERNAL_BASE_URL=http://pecs-backend:8000`
 

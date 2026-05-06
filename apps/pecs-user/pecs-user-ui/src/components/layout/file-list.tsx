@@ -64,7 +64,7 @@ function getEntityVisual(entity: EntitySummary): EntityVisual {
   if (entity.type === "folder") {
     return {
       accentClassName: "border-orange-400/24 bg-orange-500/14 text-orange-100",
-      fileLabel: `${entity.child_count ?? 0} item${entity.child_count === 1 ? "" : "s"}`,
+      fileLabel: `${entity.child_count ?? 0} file${entity.child_count === 1 ? "" : "s"}`,
       Icon: Folder,
     };
   }
@@ -244,7 +244,7 @@ export function FileList({
                   variant="outline"
                 >
                   <Trash2 className="size-4" />
-                  {disableWriteActions ? "Read-only" : workingEntityId === entity.id ? "Moving..." : "Trash"}
+                  {disableWriteActions ? "Read-only" : workingEntityId === entity.id ? "Moving..." : "Move to Trash"}
                 </Button>
               </div>
               <p className="mt-2 text-xs text-slate-400">{itemActionLabel(entity)}</p>
@@ -320,7 +320,7 @@ export function FileList({
                 variant="outline"
               >
                 <Trash2 className="size-4" />
-                {disableWriteActions ? "Read-only" : workingEntityId === entity.id ? "Moving..." : "Trash"}
+                {disableWriteActions ? "Read-only" : workingEntityId === entity.id ? "Moving..." : "Move to Trash"}
               </Button>
             </div>
           </div>

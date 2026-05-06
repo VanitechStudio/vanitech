@@ -11,22 +11,99 @@ import type {
   HealthStatus,
   NotificationItem,
   RegisterResponse,
+  InviteValidationResponse,
   RecentWorkspaceItem,
   ResendVerificationResponse,
   StorageUsageResponse,
+  PublicLandingResponse,
   RoomDetail,
   RoomApprovalPolicy,
   RoomMember,
   RoomRole,
   RoomSummary,
+  SharedPermissionRole,
+  SharedWithMeItem,
+  UserLookupItem,
   VerifyEmailResponse,
   WorkspaceItem,
   WorkspaceSummaryResponse,
 } from "@/lib/types";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "https://api.vanitech.pro";
+const PRODUCTION_API_BASE_URL = "https://api.vanium.cloud";
+const VANIUM_PUBLIC_FRONTEND_HOSTS = new Set(["vanium.cloud", "www.vanium.cloud"]);
+
+function parseHostname(rawUrl: string | null | undefined) {
+  if (!rawUrl) {
+    return null;
+  }
+
+  try {
+    return new URL(rawUrl).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function isPrivateOrLocalHostname(hostname: string | null) {
+  if (!hostname) {
+    return false;
+  }
+
+  if (hostname === "localhost" || hostname.endsWith(".local")) {
+    return true;
+  }
+
+  if (/^127\./.test(hostname) || /^10\./.test(hostname) || /^192\.168\./.test(hostname)) {
+    return true;
+  }
+
+  const octets = hostname.split(".");
+  if (octets.length !== 4 || octets.some((octet) => !/^\d+$/.test(octet))) {
+    return false;
+  }
+
+  const first = Number(octets[0]);
+  const second = Number(octets[1]);
+  return first === 172 && second >= 16 && second <= 31;
+}
+
+function shouldForcePublicApiBase(configuredApiBaseUrl: string) {
+  const configuredApiHostname = parseHostname(configuredApiBaseUrl);
+  if (!isPrivateOrLocalHostname(configuredApiHostname)) {
+    return false;
+  }
+
+  if (typeof window !== "undefined") {
+    return VANIUM_PUBLIC_FRONTEND_HOSTS.has(window.location.hostname.toLowerCase());
+  }
+
+  const configuredAppHostname = parseHostname(process.env.NEXT_PUBLIC_APP_URL);
+  return configuredAppHostname !== null && VANIUM_PUBLIC_FRONTEND_HOSTS.has(configuredAppHostname);
+}
+
+function resolveApiBaseUrl() {
+  const configuredApiBaseUrl = (process.env.NEXT_PUBLIC_API_URL ?? PRODUCTION_API_BASE_URL).replace(/\/+$/, "");
+  if (shouldForcePublicApiBase(configuredApiBaseUrl)) {
+    return PRODUCTION_API_BASE_URL;
+  }
+  return configuredApiBaseUrl;
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 export const apiBaseUrl = API_BASE_URL;
+
+function isLikelyNetworkFetchError(cause: unknown) {
+  if (cause instanceof TypeError) {
+    return true;
+  }
+
+  if (cause instanceof Error) {
+    return /failed to fetch|networkerror|load failed/i.test(cause.message);
+  }
+
+  return false;
+}
 
 export class ApiError extends Error {
   code?: string;
@@ -131,10 +208,64 @@ async function request<T>(
 }
 
 export async function login(email: string, password: string) {
-  return request<AuthTokenResponse>(
-    "/api/v1/auth/login",
+  const loginPath = "/api/v1/auth/login";
+  const loginUrl = `${API_BASE_URL}${loginPath}`;
+
+  try {
+    return await request<AuthTokenResponse>(
+      loginPath,
+      {
+        body: JSON.stringify({ email, password }),
+        headers: {
+          "Content-Type": "application/json",
+        },
+        method: "POST",
+      },
+      { auth: false },
+    );
+  } catch (cause) {
+    if (isLikelyNetworkFetchError(cause)) {
+      if (process.env.NODE_ENV !== "production") {
+        console.error("[vanium][login] API request failed", {
+          message: cause instanceof Error ? cause.message : String(cause),
+          requestUrl: loginUrl,
+        });
+      }
+
+      throw new ApiError(
+        "Unable to reach Vanium right now. Please check your connection and try again.",
+        0,
+        { code: "api_unreachable" },
+      );
+    }
+
+    throw cause;
+  }
+}
+
+export async function registerUser(params: {
+  email: string;
+  name: string;
+  password: string;
+  inviteToken?: string;
+  acceptedTerms: boolean;
+  acceptedPrivacy: boolean;
+  termsVersion?: string;
+  privacyVersion?: string;
+}) {
+  return request<RegisterResponse>(
+    "/api/v1/auth/register",
     {
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({
+        email: params.email,
+        name: params.name,
+        password: params.password,
+        invite_token: params.inviteToken,
+        accepted_terms: params.acceptedTerms,
+        accepted_privacy: params.acceptedPrivacy,
+        terms_version: params.termsVersion,
+        privacy_version: params.privacyVersion,
+      }),
       headers: {
         "Content-Type": "application/json",
       },
@@ -144,20 +275,18 @@ export async function login(email: string, password: string) {
   );
 }
 
-export async function registerUser(params: { email: string; name: string; password: string }) {
-  return request<RegisterResponse>(
-    "/api/v1/auth/register",
-    {
-      body: JSON.stringify({
-        email: params.email,
-        name: params.name,
-        password: params.password,
-      }),
-      headers: {
-        "Content-Type": "application/json",
-      },
-      method: "POST",
-    },
+export async function validateInviteToken(token: string) {
+  return request<InviteValidationResponse>(
+    `/api/v1/invites/validate/${encodeURIComponent(token)}`,
+    {},
+    { auth: false },
+  );
+}
+
+export async function getPublicLandingAssets() {
+  return request<PublicLandingResponse>(
+    "/api/v1/public/landing",
+    {},
     { auth: false },
   );
 }
@@ -218,6 +347,19 @@ export async function getNotifications() {
 
 export async function getMe() {
   return request<AdminUser>("/api/v1/me");
+}
+
+export async function getSharedWithMe() {
+  return request<SharedWithMeItem[]>("/api/v1/me/shared");
+}
+
+export async function lookupUsers(query: string, limit = 10) {
+  return request<UserLookupItem[]>(
+    buildPath("/api/v1/users/lookup", {
+      q: query,
+      limit: String(limit),
+    }),
+  );
 }
 
 export async function updateMe(name: string) {
@@ -331,6 +473,26 @@ export async function getEntities(params: {
 
 export async function getEntityDetail(entityId: string) {
   return request<EntityDetailResponse>(`/api/v1/entities/${entityId}`);
+}
+
+export async function shareEntity(params: {
+  entityId: string;
+  role: SharedPermissionRole;
+  userId: string;
+}) {
+  return request<{ message: string; share: { entity_id: string; role: SharedPermissionRole; user_id: string } }>(
+    `/api/v1/entities/${params.entityId}/share`,
+    {
+      body: JSON.stringify({
+        role: params.role,
+        user_id: params.userId,
+      }),
+      headers: {
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+    },
+  );
 }
 
 export async function createFolder(params: {
@@ -463,14 +625,14 @@ export async function getHealthStatus() {
 
   if (readyResult.status === "fulfilled") {
     return {
-      detail: "Workspace services are ready.",
+      detail: "Workspace is active.",
       status: "ready",
     } satisfies HealthStatus;
   }
 
   if (liveResult.status === "fulfilled") {
     return {
-      detail: "Core services are online. Some dependencies are still starting.",
+      detail: "Workspace is online. Some features are still starting.",
       status: "ok",
     } satisfies HealthStatus;
   }
@@ -480,4 +642,23 @@ export async function getHealthStatus() {
     : liveResult.status === "rejected"
       ? liveResult.reason
       : new ApiError("Health status could not be determined.", 503);
+}
+
+export function getUploadErrorMessage(cause: unknown) {
+  const fallback = cause instanceof Error ? cause.message : "Unable to upload this file.";
+  const normalized = fallback.toLowerCase().replaceAll(".", "");
+
+  if (normalized.includes("file exceeds maximum allowed size")) {
+    return "This file is too large for upload. Choose a smaller file and try again.";
+  }
+
+  if (normalized.includes("file type not allowed")) {
+    return "This file type is not supported. Upload a different file type and try again.";
+  }
+
+  if (normalized.includes("storage quota exceeded")) {
+    return "This workspace is out of storage space. Delete old files or upgrade storage to continue.";
+  }
+
+  return fallback;
 }

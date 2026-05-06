@@ -9,17 +9,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LogoMark } from "@/components/ui/logo-mark";
 import { ApiError, login, resendVerificationEmail } from "@/lib/api";
-import { hasAuthToken, setAuthToken } from "@/lib/auth";
+import { getRememberMePreference, hasAuthToken, setAuthToken, setRememberMePreference } from "@/lib/auth";
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendInfo, setResendInfo] = useState<string | null>(null);
   const [verificationPendingEmail, setVerificationPendingEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRememberMe(getRememberMePreference());
+  }, []);
 
   useEffect(() => {
     if (hasAuthToken()) {
@@ -36,7 +41,7 @@ export default function LoginPage() {
 
     try {
       const response = await login(email, password);
-      setAuthToken(response.access_token);
+      setAuthToken(response.access_token, { rememberMe });
       router.replace("/dashboard");
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === "email_not_verified") {
@@ -76,7 +81,7 @@ export default function LoginPage() {
       <div className="absolute right-0 bottom-0 h-80 w-80 rounded-full bg-sky-500/12 blur-3xl" />
 
       <div className="relative grid w-full max-w-5xl overflow-hidden rounded-[2.2rem] border border-white/10 bg-[#08111f]/80 shadow-[0_36px_120px_-80px_rgba(8,15,30,0.98)] backdrop-blur-xl lg:grid-cols-[1.08fr_0.92fr]">
-        <section className="flex flex-col justify-between gap-12 bg-[linear-gradient(180deg,#091426_0%,#08111f_100%)] px-8 py-10 text-white sm:px-10 lg:px-12">
+        <section className="auth-brand-panel flex flex-col justify-between gap-12 px-8 py-10 sm:px-10 lg:px-12">
           <div className="space-y-8">
             <div className="flex items-center gap-4">
               <LogoMark className="origin-left scale-[1.08]" compact tone="light" />
@@ -86,14 +91,14 @@ export default function LoginPage() {
                 </p>
                 <div>
                   <p className="text-xl font-semibold text-white sm:text-2xl">Vanium</p>
-                  <p className="text-sm text-white/58">Secure user workspace</p>
+                  <p className="text-sm text-white/58">Secure cloud storage workspace</p>
                 </div>
               </div>
             </div>
 
             <div className="max-w-md space-y-5">
               <span className="inline-flex rounded-full border border-orange-300/20 bg-orange-400/12 px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-orange-300">
-                Trusted Access
+                Trusted workspace access
               </span>
               <h1 className="text-4xl font-semibold tracking-tight sm:text-[2.7rem]">
                 Built for teams that need control and clarity.
@@ -147,29 +152,29 @@ export default function LoginPage() {
           </div>
         </section>
 
-        <section className="flex items-center px-6 py-8 sm:px-10 lg:px-12">
-          <form className="w-full space-y-6" onSubmit={handleSubmit}>
+        <section className="auth-form-panel flex items-center justify-center px-6 py-8 sm:px-10 lg:px-12">
+          <form className="auth-form-card w-full max-w-[450px] space-y-6 rounded-[1.65rem] p-6 sm:p-7" onSubmit={handleSubmit}>
             <div className="space-y-3">
-              <p className="text-[0.72rem] font-semibold uppercase tracking-[0.3em] text-orange-300">
+              <p className="text-[0.72rem] font-semibold uppercase tracking-[0.3em] text-[var(--auth-form-tag)]">
                 Account Access
               </p>
               <div className="space-y-2">
-                <h2 className="text-3xl font-semibold tracking-tight text-white">Sign in to Vanium</h2>
-                <p className="text-sm leading-6 text-slate-300">
+                <h2 className="text-3xl font-semibold tracking-tight text-[var(--auth-form-title)]">Sign in to Vanium</h2>
+                <p className="text-sm leading-6 text-[var(--auth-form-subtitle)]">
                   Continue to your secure workspace for files, teams, and document control.
                 </p>
               </div>
             </div>
 
             {error ? (
-              <div className="rounded-[1.35rem] border border-red-400/20 bg-red-500/12 px-4 py-3 text-sm font-medium text-red-100">
+              <div className="rounded-[1.35rem] border border-red-400/24 bg-red-500/12 px-4 py-3 text-sm font-medium text-red-700 dark:text-red-100">
                 {error}
               </div>
             ) : null}
 
             <div className="space-y-4">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-200" htmlFor="email">
+                <label className="text-sm font-medium text-[var(--auth-form-label)]" htmlFor="email">
                   Email
                 </label>
                 <Input
@@ -184,7 +189,7 @@ export default function LoginPage() {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-200" htmlFor="password">
+                <label className="text-sm font-medium text-[var(--auth-form-label)]" htmlFor="password">
                   Password
                 </label>
                 <Input
@@ -197,6 +202,27 @@ export default function LoginPage() {
                   value={password}
                 />
               </div>
+
+              <label
+                className="flex items-center justify-between gap-3 rounded-[1rem] border border-white/10 bg-white/6 px-3 py-2.5"
+                htmlFor="remember-me"
+              >
+                <span className="flex items-center gap-3 text-sm text-[var(--auth-form-label)]">
+                  <input
+                    checked={rememberMe}
+                    className="h-4 w-4 cursor-pointer rounded border border-[var(--input-hover-border)] bg-input text-orange-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                    id="remember-me"
+                    onChange={(event) => {
+                      const nextValue = event.target.checked;
+                      setRememberMe(nextValue);
+                      setRememberMePreference(nextValue);
+                    }}
+                    type="checkbox"
+                  />
+                  Remember me
+                </span>
+                <span className="text-xs text-[var(--auth-form-subtitle)]">Keep me signed in</span>
+              </label>
             </div>
 
             <Button className="h-11 w-full rounded-[1.2rem] text-sm" disabled={loading} type="submit">
@@ -204,16 +230,16 @@ export default function LoginPage() {
               <ArrowRight className="size-4" />
             </Button>
 
-            <p className="text-center text-sm text-slate-300">
+            <p className="text-center text-sm text-[var(--auth-form-subtitle)]">
               New to Vanium?{" "}
-              <Link className="font-semibold text-orange-200 hover:text-orange-100" href="/register">
+              <Link className="font-semibold text-[var(--auth-form-link)] hover:text-[var(--auth-form-link-hover)]" href="/register">
                 Create an account
               </Link>
             </p>
 
             {verificationPendingEmail ? (
-              <div className="rounded-[1.35rem] border border-amber-400/20 bg-amber-500/12 px-4 py-3 text-sm leading-6 text-amber-100">
-                <p className="font-semibold">Verify your email to continue</p>
+              <div className="rounded-[1.35rem] border border-amber-400/24 bg-amber-500/12 px-4 py-3 text-sm leading-6 text-amber-800 dark:text-amber-100">
+                <p className="font-semibold text-amber-900 dark:text-amber-100">Verify your email to continue</p>
                 <p className="mt-1">
                   {verificationPendingEmail}
                 </p>
@@ -227,19 +253,24 @@ export default function LoginPage() {
                   >
                     {resending ? "Sending..." : "Resend verification email"}
                   </Button>
-                  <Link className="text-sm text-amber-100/90 hover:text-amber-50" href="/verify-email">
+                  <Link className="text-sm text-amber-800 hover:text-amber-900 dark:text-amber-100/90 dark:hover:text-amber-50" href="/verify-email">
                     Open verification page
                   </Link>
                 </div>
-                {resendInfo ? <p className="mt-2 text-sm text-amber-100/90">{resendInfo}</p> : null}
+                {resendInfo ? (
+                  <p className="mt-2 text-sm text-amber-800 dark:text-amber-100/90">{resendInfo}</p>
+                ) : null}
               </div>
             ) : null}
 
-            <div className="rounded-[1.35rem] border border-white/8 bg-white/4 px-4 py-3 text-sm leading-6 text-slate-300">
-              <div className="flex items-center gap-2 text-slate-100">
-                <ShieldCheck className="size-4 text-orange-200" />
+            <div className="rounded-[1.35rem] border border-[var(--auth-form-note-border)] bg-[var(--auth-form-note-bg)] px-4 py-3 text-sm leading-6 text-[var(--auth-form-note-text)]">
+              <div className="flex items-center gap-2 text-[var(--auth-form-note-title)]">
+                <ShieldCheck className="size-4 text-orange-500 dark:text-orange-200" />
                 Secure sign-in session
               </div>
+              <p className="mt-2">
+                Protected account access for Vanium workspaces.
+              </p>
               <p className="mt-2">
                 Your connection is encrypted in transit while signing in and using Vanium.
                 If your session expires, Vanium returns you here.

@@ -42,7 +42,7 @@ export function StorageQuotaCard({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-[1.6rem] border border-white/10 bg-[linear-gradient(160deg,rgba(10,22,41,0.96),rgba(8,16,30,0.92))] p-5 shadow-[0_28px_70px_-55px_rgba(8,15,30,0.95)]",
+        "vanium-glass-elevated vanium-hover-lift relative overflow-hidden rounded-[1.6rem] p-5",
         className,
       )}
     >
@@ -51,17 +51,17 @@ export function StorageQuotaCard({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-orange-300/86">
-              Storage / Plan
+              Storage Overview
             </p>
-            <p className="mt-2 text-xl font-semibold text-white">
+            <p className="mt-2 text-xl font-semibold text-[var(--text-main)]">
               {plan ? formatPlanLabel(plan) : "Free Plan"}
             </p>
-            <p className="mt-1 text-sm text-slate-300">{usageText}</p>
-            <p className="mt-1 text-sm text-slate-300">
+            <p className="mt-1 text-sm text-[var(--text-soft)]">{usageText}</p>
+            <p className="mt-1 text-sm text-[var(--text-soft)]">
               {hasQuota ? `You've used ${percent}% of your storage.` : "Storage quota data is not available yet."}
             </p>
           </div>
-          <div className="rounded-[1rem] border border-orange-400/20 bg-orange-500/12 p-2.5 text-orange-100">
+          <div className="vanium-icon-aura rounded-[1rem] border border-orange-400/20 bg-orange-500/12 p-2.5 text-orange-100">
             <HardDrive className="size-4" />
           </div>
         </div>
@@ -76,13 +76,13 @@ export function StorageQuotaCard({
               style={{ width: `${percent}%` }}
             />
           </div>
-          <div className="flex items-center justify-between text-xs text-slate-300">
+          <div className="flex items-center justify-between text-xs text-[var(--text-soft)]">
             <span>{percent}% used</span>
-            <Badge variant="outline">{hasQuota ? "Quota active" : "Quota unavailable"}</Badge>
+            <Badge variant="outline">{hasQuota ? "Storage limit set" : "No limit set"}</Badge>
           </div>
         </div>
 
-        {warning ? <p className="text-sm text-amber-200">{warning}</p> : null}
+        {warning ? <p className="text-sm text-amber-700 dark:text-amber-100">{warning}</p> : null}
         {!warning && nearLimitText ? (
           <p className="rounded-[0.9rem] border border-amber-400/20 bg-amber-500/12 px-3 py-2 text-sm text-amber-100">
             {nearLimitText}

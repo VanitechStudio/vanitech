@@ -1,0 +1,11 @@
+tunnel: <your-tunnel-name-or-id>
+credentials-file: /home/vawriel/.cloudflared/<your-tunnel-credentials>.json
+
+ingress:
+  - hostname: vanium.cloud
+    service: http://127.0.0.1:3200
+  - hostname: www.vanium.cloud
+    service: http://127.0.0.1:3200
+  - hostname: api.vanium.cloud
+    service: http://127.0.0.1:8001
+  - service: http_status:404

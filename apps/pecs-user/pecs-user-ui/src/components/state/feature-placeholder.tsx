@@ -25,30 +25,29 @@ export function FeaturePlaceholder({
     <>
       <PageHeader
         badges={[
-          { label: "Partial support", tone: "warning" },
-          { label: `${availableRoutes.length} verified routes`, tone: "default" },
+          { label: "Limited availability", tone: "warning" },
+          { label: `${availableRoutes.length} available sections`, tone: "default" },
         ]}
         description={description}
         meta={[
-          { label: "Coverage", value: "Backend-aware partial" },
-          { label: "Routes ready", value: String(availableRoutes.length) },
+          { label: "Status", value: "Available now" },
+          { label: "Sections", value: String(availableRoutes.length) },
         ]}
         title={title}
       />
       <div className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
         <Card>
           <CardHeader>
-            <CardTitle>Live backend contract</CardTitle>
-            <CardDescription>Only verified Vanium routes are surfaced in this module.</CardDescription>
+            <CardTitle>Current availability</CardTitle>
+            <CardDescription>Only sections currently available in your workspace are shown here.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="rounded-[1.35rem] border border-black/6 bg-white/72 p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold text-foreground">What works today</p>
+                  <p className="text-sm font-semibold text-foreground">Available right now</p>
                   <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                    The panel can safely reflect the current contract without fabricating unsupported
-                    console behavior.
+                    This view keeps actions clear by showing only what you can use today.
                   </p>
                 </div>
                 <div className="rounded-2xl bg-orange-100 p-3 text-orange-700">
@@ -70,8 +69,8 @@ export function FeaturePlaceholder({
 
         <Card>
           <CardHeader>
-            <CardTitle>Integration posture</CardTitle>
-            <CardDescription>What the backend still needs for a fuller admin surface.</CardDescription>
+            <CardTitle>Coming soon</CardTitle>
+            <CardDescription>Improvements planned to expand this area.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {nextSteps.map((step) => (
@@ -79,7 +78,7 @@ export function FeaturePlaceholder({
                 className="flex items-start gap-3 rounded-[1.2rem] border border-black/6 bg-white/72 px-4 py-3 text-sm leading-6 text-muted-foreground"
                 key={step}
               >
-                <Badge className="mt-0.5 bg-orange-100 text-orange-800">TODO</Badge>
+                <Badge className="mt-0.5 bg-orange-100 text-orange-800">Next</Badge>
                 <p>{step}</p>
               </div>
             ))}
@@ -88,9 +87,9 @@ export function FeaturePlaceholder({
       </div>
 
       <EmptyState
-        description="This area is intentionally staged as part of the full Vanium console, while staying aligned to the current API."
+        description="This area is currently limited to available features while additional improvements are released."
         icon={icon}
-        title={`${title} is integrated, but contract-limited`}
+        title={`${title} is currently limited`}
       />
     </>
   );

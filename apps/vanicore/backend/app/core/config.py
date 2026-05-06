@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     secret_key: str
     access_token_expire_minutes: int = 60
     backend_cors_origins: str | None = None
+    pecs_internal_base_url: str | None = None
     pecs_connector_api_key: str | None = None
     pecs_connector_product_code: str = "PECS"
     pecs_connector_timeout_seconds: float = 10.0

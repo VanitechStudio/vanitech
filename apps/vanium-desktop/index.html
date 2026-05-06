@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vanium Desktop</title>
+  </head>
+  <body>
+    <main id="app">
+      <section class="shell-card" id="status-card">
+        <div class="brand-row">
+          <div class="brand-dot" aria-hidden="true"></div>
+          <p class="brand-name">Vanium Desktop</p>
+        </div>
+
+        <h1 id="status-title">Connecting to Vanium</h1>
+        <p id="status-text">
+          Preparing your workspace. This should only take a few seconds.
+        </p>
+
+        <div class="loader" id="loader" aria-hidden="true"></div>
+
+        <div class="actions hidden" id="actions">
+          <button id="retry-button" type="button">Retry</button>
+          <a id="open-browser-link" href="#" target="_blank" rel="noreferrer">
+            Open in browser
+          </a>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

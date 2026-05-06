@@ -5,20 +5,20 @@ import { Slot } from "radix-ui"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[transform,box-shadow,border-color,background-color,color,opacity] duration-200 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px active:not-aria-[haspopup]:scale-[0.98] active:not-aria-[haspopup]:opacity-95 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:-translate-y-0.5 hover:bg-primary/92 hover:shadow-xl hover:shadow-primary/25",
+          "bg-primary text-primary-foreground shadow-[var(--button-primary-shadow)] hover:-translate-y-0.5 hover:bg-primary/92 hover:shadow-[var(--button-primary-shadow-hover)]",
         outline:
-          "border-white/10 bg-white/6 text-white shadow-sm shadow-black/10 hover:-translate-y-0.5 hover:bg-white/10 hover:text-white hover:shadow-lg hover:shadow-black/20 aria-expanded:bg-white/10 aria-expanded:text-white",
+          "border-[var(--button-outline-border)] bg-[var(--button-outline-bg)] text-[var(--button-outline-fg)] shadow-[var(--button-outline-shadow)] hover:-translate-y-0.5 hover:border-[var(--button-outline-border-hover)] hover:bg-[var(--button-outline-bg-hover)] hover:text-[var(--button-outline-fg-hover)] hover:shadow-[var(--button-outline-shadow-hover)] aria-expanded:bg-[var(--button-outline-bg-hover)] aria-expanded:text-[var(--button-outline-fg-hover)]",
         secondary:
-          "bg-secondary text-secondary-foreground shadow-sm shadow-black/10 hover:-translate-y-0.5 hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+          "bg-secondary text-secondary-foreground shadow-sm shadow-black/12 hover:-translate-y-0.5 hover:bg-secondary/85 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
-          "text-slate-200 hover:bg-white/6 hover:text-white aria-expanded:bg-white/8 aria-expanded:text-white",
+          "text-[var(--button-ghost-fg)] hover:bg-[var(--button-ghost-bg-hover)] hover:text-[var(--button-ghost-fg-hover)] aria-expanded:bg-[var(--button-ghost-bg-hover)] aria-expanded:text-[var(--button-ghost-fg-hover)]",
         destructive:
-          "border border-red-400/25 bg-red-500/10 text-red-100 hover:bg-red-500/16 focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
+          "border border-red-400/28 bg-red-500/14 text-red-700 dark:text-red-100 hover:-translate-y-0.5 hover:bg-red-500/20 hover:shadow-[0_18px_42px_-30px_rgba(220,38,38,0.7)] focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

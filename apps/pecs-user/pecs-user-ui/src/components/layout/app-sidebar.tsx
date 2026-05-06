@@ -2,97 +2,83 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { HardDrive } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 
+import { StorageUsageCard } from "@/components/layout/storage-usage-card";
 import { dashboardNavSections, isActivePath } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
+import { useWorkspaceContext } from "@/providers/workspace-provider";
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { selectedWorkspace, summary, usage, plan } = useWorkspaceContext();
 
   return (
-    <aside className="relative overflow-hidden border-b border-sidebar-border bg-[linear-gradient(180deg,#08111f_0%,#091426_56%,#07101d_100%)] text-sidebar-foreground lg:min-h-screen lg:border-r lg:border-b-0">
-      <div className="absolute inset-y-0 right-0 w-px bg-white/6" />
-      <div className="absolute top-0 right-0 h-44 w-44 rounded-full bg-orange-500/18 blur-3xl" />
-      <div className="absolute bottom-0 left-0 h-28 w-28 rounded-full bg-sky-500/10 blur-3xl" />
-      <div className="relative flex h-full flex-col gap-6 px-4 py-5 sm:px-6 lg:px-6 lg:py-8">
-        <div className="space-y-5">
-          <div className="rounded-[1.35rem] border border-white/10 bg-white/6 p-4">
+    <aside className="vanium-sidebar relative overflow-hidden border-b border-sidebar-border bg-[var(--shell-sidebar-surface)] text-sidebar-foreground shadow-[var(--sidebar-surface-shadow)] lg:min-h-screen lg:border-r lg:border-b-0">
+      <div className="absolute inset-y-0 right-0 w-px bg-[var(--sidebar-separator)]" />
+      <div className="vanium-sidebar-aura absolute top-0 right-0 h-44 w-44 rounded-full bg-orange-500/16 blur-3xl" />
+      <div className="vanium-sidebar-aura-secondary absolute bottom-0 left-0 h-28 w-28 rounded-full bg-sky-500/10 blur-3xl" />
+
+      <div className="relative flex h-full flex-col gap-10 px-4 py-6 sm:px-6 lg:px-6 lg:py-8">
+        <div className="vanium-glass-soft rounded-[1.25rem] p-5">
+          <Image
+            alt="Vanium"
+            className="h-auto w-full max-w-[172px] object-contain"
+            height={1024}
+            priority
+            src="/branding/Vanium_Icon%2BWordmark.png"
+            width={1536}
+          />
+          <div className="mt-3 flex items-center gap-2">
             <Image
-              alt="Vanium"
-              className="h-auto w-full max-w-[170px] object-contain"
-              height={1024}
-              priority
-              src="/branding/Vanium_Icon%2BWordmark.png"
-              width={1536}
+              alt="Vanium icon"
+              className="h-7 w-7 rounded-lg border border-white/10 bg-black/20 object-contain p-1"
+              height={512}
+              src="/branding/Vanium_Icon%20Only.png"
+              width={512}
             />
-            <div className="mt-3 flex items-center gap-2">
-              <Image
-                alt="Vanium icon"
-                className="h-7 w-7 rounded-lg border border-white/10 bg-black/20 object-contain p-1"
-                height={512}
-                src="/branding/Vanium_Icon%20Only.png"
-                width={512}
-              />
-              <p className="text-xs uppercase tracking-[0.22em] text-orange-300/84">by Vanitech</p>
-            </div>
-            <p className="mt-1 text-sm text-white/72">Simple cloud files and teamwork.</p>
+            <p className="text-xs uppercase tracking-[0.22em] text-orange-300/84">by Vanitech</p>
           </div>
-          <div className="rounded-[1.35rem] border border-white/10 bg-black/20 p-4">
-            <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-orange-300/84">
-              User-first navigation
-            </p>
-            <p className="mt-2 text-sm leading-6 text-white/72">
-              Home first, then My Files, Shared, Teams, Activity, Trash, and your plan.
-            </p>
-          </div>
+          <p className="mt-1 text-sm text-[var(--text-soft)]">Cloud storage and teamwork made simple.</p>
         </div>
 
-        <nav className="flex gap-3 overflow-x-auto pb-1 lg:block lg:overflow-visible">
+        <nav className="vanium-scrollbar flex gap-5 overflow-x-auto pb-1 lg:block lg:overflow-visible">
           {dashboardNavSections.map((section) => (
-            <div className="min-w-fit space-y-2 lg:mb-5 lg:min-w-0" key={section.label}>
-              <p className="hidden px-2 text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-white/35 lg:block">
+            <div className="min-w-fit space-y-5 lg:mb-10 lg:min-w-0" key={section.label}>
+              <p className="hidden px-2 text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-[var(--text-soft)] lg:block">
                 {section.label}
               </p>
-              <div className="flex gap-2 lg:flex-col">
+              <div className="flex gap-4 lg:flex-col lg:gap-5">
                 {section.items.map((item) => {
                   const active = isActivePath(pathname, item.href);
 
                   return (
                     <Link
                       aria-current={active ? "page" : undefined}
-                      key={item.href}
+                      data-active={active ? "true" : "false"}
                       className={cn(
-                        "group relative flex min-w-[176px] items-start gap-3 overflow-hidden rounded-[1.1rem] border px-3 py-3 transition-all duration-300 ease-out hover:-translate-y-0.5 active:scale-[0.99] lg:min-w-0",
+                        "vanium-sidebar-item group vanium-pressable relative flex min-w-[198px] items-start gap-3 overflow-hidden rounded-[1rem] border px-3.5 py-[1.125rem] transition-[transform,box-shadow,border-color,background-color,color] duration-200 ease-out lg:min-w-0",
                         active
-                          ? "border-orange-400/28 bg-[linear-gradient(135deg,rgba(249,115,22,0.2),rgba(255,255,255,0.05))] text-white shadow-[0_18px_50px_-26px_rgba(249,115,22,0.72)]"
-                          : "border-transparent bg-white/0 text-white/72 hover:border-white/10 hover:bg-white/7 hover:text-white",
+                          ? "border-orange-300/48 bg-[linear-gradient(135deg,rgba(249,115,22,0.26),rgba(255,255,255,0.08))] text-white shadow-[0_24px_58px_-28px_rgba(249,115,22,0.8)]"
+                          : "border-transparent bg-white/0 text-[var(--text-muted)] hover:-translate-y-0.5 hover:border-white/18 hover:bg-white/8 hover:text-[var(--text-main)] hover:shadow-[0_18px_40px_-30px_rgba(3,9,20,0.8)]",
                       )}
                       href={item.href}
+                      key={item.href}
                     >
-                      {active ? (
-                        <span className="pointer-events-none absolute right-0 bottom-0 h-16 w-24 rounded-tl-full bg-orange-400/18 blur-2xl" />
-                      ) : null}
-                      <span
-                        className={cn(
-                          "absolute top-2.5 bottom-2.5 left-0 w-1 rounded-r-full bg-transparent transition-all duration-300",
-                          active && "bg-orange-400",
-                        )}
-                      />
                       <div
                         className={cn(
-                          "mt-0.5 rounded-xl p-2 transition-all duration-300",
+                          "vanium-sidebar-item-icon mt-0.5 rounded-lg p-2.5 transition-all duration-200",
                           active
-                            ? "bg-orange-500 text-white shadow-[0_16px_32px_-20px_rgba(249,115,22,0.8)]"
-                            : "bg-white/7 text-white/72 group-hover:bg-white/10",
+                            ? "bg-orange-500 text-white shadow-[0_20px_34px_-18px_rgba(249,115,22,0.82)]"
+                            : "bg-white/7 text-[var(--text-muted)] group-hover:bg-white/12 group-hover:text-[var(--text-main)]",
                         )}
                       >
                         <item.icon className="size-4" />
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-semibold">{item.label}</p>
-                        <p className="mt-1 hidden text-xs leading-5 text-white/48 lg:block">{item.description}</p>
+                        <p className="mt-1 hidden text-xs leading-5 text-[var(--text-soft)] lg:block">{item.description}</p>
                       </div>
                     </Link>
                   );
@@ -102,21 +88,17 @@ export function AppSidebar() {
           ))}
         </nav>
 
-        <div className="mt-auto rounded-[1.35rem] border border-white/10 bg-white/6 p-4 shadow-[0_18px_40px_-32px_rgba(0,0,0,0.82)]">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-orange-300/80">
-                Storage
-              </p>
-              <p className="mt-2 text-sm font-medium text-white">Need quota details?</p>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-black/25 p-2 text-orange-300">
-              <HardDrive className="size-4" />
-            </div>
-          </div>
-          <p className="mt-2 text-sm leading-6 text-white/62">
-            Open Storage / Plan in the sidebar to view quota and upgrade options.
+        <div className="mt-auto space-y-2">
+          <p className="px-1 text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-[var(--text-soft)]">
+            {selectedWorkspace?.name ?? "Workspace"}
           </p>
+          <StorageUsageCard
+            onUpgrade={() => router.push("/dashboard/plan")}
+            plan={summary?.plan ?? plan}
+            quotaBytes={summary?.storage_quota_bytes ?? usage.quotaBytes}
+            usedBytes={summary?.storage_used_bytes ?? usage.usedBytes}
+            warning={summary?.usage_warning}
+          />
         </div>
       </div>
     </aside>

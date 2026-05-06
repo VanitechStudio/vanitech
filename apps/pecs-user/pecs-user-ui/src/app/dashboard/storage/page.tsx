@@ -1,15 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { ChevronRight, FolderPlus, Grid2X2, List, RefreshCw, Search, Upload } from "lucide-react";
+import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FolderPlus, RefreshCcw, Search, ShieldCheck, Upload } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { FileList } from "@/components/layout/file-list";
-import { FilePreviewModal } from "@/components/layout/file-preview-modal";
+import { CreateFolderModal } from "@/components/modals/create-folder-modal";
+import { ShareEntityModal } from "@/components/modals/share-entity-modal";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionCard } from "@/components/layout/section-card";
-import { StorageQuotaCard } from "@/components/layout/storage-quota-card";
+import { StorageUsageCard } from "@/components/layout/storage-usage-card";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/state/feedback-state";
+import { Breadcrumb } from "@/components/storage/breadcrumb";
+import {
+  type ExplorerSortMode,
+  type ExplorerViewMode,
+  FileExplorer,
+} from "@/components/storage/file-explorer";
+import { RightPanel } from "@/components/storage/right-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,17 +28,21 @@ import {
   downloadEntityFile,
   getEntities,
   getEntityDetail,
-  getRecentWorkspaceFiles,
+  getUploadErrorMessage,
+  shareEntity,
   uploadEntityFile,
 } from "@/lib/api";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
-import type { BreadcrumbItem, EntitySummary, RecentWorkspaceItem } from "@/lib/types";
+import type { BreadcrumbItem, EntitySummary } from "@/lib/types";
 import { rememberLastStorageParent } from "@/lib/workspace";
 import { useWorkspaceContext } from "@/providers/workspace-provider";
 
-type ViewMode = "grid" | "list";
-
-const VIEW_MODE_KEY = "pecs.user.storage.view_mode";
+const VIEW_MODE_STORAGE_KEY = "vanium.storage.view_mode";
+const SORT_MODE_STORAGE_KEY = "vanium.storage.sort_mode";
+const FilePreviewModal = dynamic(
+  () => import("@/components/layout/file-preview-modal").then((module) => module.FilePreviewModal),
+  { ssr: false },
+);
 
 function buildStorageHref(params: {
   entityId?: string | null;
@@ -55,6 +67,19 @@ function buildStorageHref(params: {
   return query ? `/dashboard/storage?${query}` : "/dashboard/storage";
 }
 
+function triggerBrowserDownload(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.rel = "noopener";
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 export default function StoragePage() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -62,198 +87,144 @@ export default function StoragePage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
-    isWriteBlocked,
     isReadOnly,
+    isWriteBlocked,
     selectedWorkspace,
     selectedWorkspaceId,
     setSelectedWorkspaceId,
-    summary,
+    loading: loadingWorkspaces,
+    plan,
     refreshSummary,
+    summary,
+    usage,
     writeBlockReason,
   } = useWorkspaceContext();
 
   const workspaceIdFromQuery = searchParams.get("workspace_id");
-  const highlightedEntityId = searchParams.get("entity_id");
-  const currentParentId = searchParams.get("parent_id") ?? searchParams.get("parentId");
+  const currentParentId = searchParams.get("parent_id") ?? null;
+  const highlightedEntityId = searchParams.get("entity_id") ?? null;
 
   const [entities, setEntities] = useState<EntitySummary[]>([]);
-  const [folderName, setFolderName] = useState("");
-  const [loading, setLoading] = useState(true);
   const [path, setPath] = useState<BreadcrumbItem[]>([]);
-  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [recentItems, setRecentItems] = useState<RecentWorkspaceItem[]>([]);
-  const [uploading, setUploading] = useState(false);
+  const [query, setQuery] = useState("");
   const [workingEntityId, setWorkingEntityId] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [downloadingEntityId, setDownloadingEntityId] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [viewMode, setViewMode] = useState<ExplorerViewMode>("grid");
+  const [sortMode, setSortMode] = useState<ExplorerSortMode>("updated_desc");
+  const [selectedEntity, setSelectedEntity] = useState<EntitySummary | null>(null);
   const [previewEntity, setPreviewEntity] = useState<EntitySummary | null>(null);
+  const [createFolderOpen, setCreateFolderOpen] = useState(false);
+  const [shareTarget, setShareTarget] = useState<EntitySummary | null>(null);
+  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") {
       return;
     }
 
-    const storedViewMode = window.localStorage.getItem(VIEW_MODE_KEY);
-    if (storedViewMode === "grid" || storedViewMode === "list") {
-      setViewMode(storedViewMode);
+    const savedViewMode = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+    if (savedViewMode === "grid" || savedViewMode === "list") {
+      setViewMode(savedViewMode);
+    }
+
+    const savedSortMode = window.localStorage.getItem(SORT_MODE_STORAGE_KEY);
+    if (
+      savedSortMode === "updated_desc" ||
+      savedSortMode === "updated_asc" ||
+      savedSortMode === "name_asc" ||
+      savedSortMode === "name_desc"
+    ) {
+      setSortMode(savedSortMode);
     }
   }, []);
 
   useEffect(() => {
-    rememberLastStorageParent(currentParentId ?? null);
+    rememberLastStorageParent(currentParentId);
   }, [currentParentId]);
 
-  function updateViewMode(nextMode: ViewMode) {
-    setViewMode(nextMode);
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(VIEW_MODE_KEY, nextMode);
+  useEffect(() => {
+    if (!workspaceIdFromQuery) {
+      return;
     }
-  }
 
-  async function loadFiles(parentId = currentParentId, searchQuery = query) {
+    if (workspaceIdFromQuery !== selectedWorkspaceId) {
+      setSelectedWorkspaceId(workspaceIdFromQuery);
+    }
+  }, [selectedWorkspaceId, setSelectedWorkspaceId, workspaceIdFromQuery]);
+
+  const loadStorage = useCallback(async (nextParentId = currentParentId, nextQuery = query) => {
     setLoading(true);
     setError(null);
 
     try {
       const [entitiesResponse, detailResponse] = await Promise.all([
         getEntities({
-          parentId: parentId ?? undefined,
-          q: searchQuery || undefined,
+          parentId: nextParentId ?? undefined,
+          q: nextQuery || undefined,
           workspaceId: selectedWorkspaceId ?? undefined,
         }),
-        parentId ? getEntityDetail(parentId) : Promise.resolve(null),
+        nextParentId ? getEntityDetail(nextParentId) : Promise.resolve(null),
       ]);
 
       setEntities(entitiesResponse);
       setPath(detailResponse?.path ?? []);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to load My Files right now.");
+      setEntities([]);
+      setPath([]);
+      setError(cause instanceof Error ? cause.message : "Unable to load My Storage right now.");
     } finally {
       setLoading(false);
     }
-  }
-
-  async function loadRecentItems() {
-    try {
-      const response = await getRecentWorkspaceFiles({
-        workspaceId: selectedWorkspaceId ?? undefined,
-        limit: 6,
-      });
-      setRecentItems(response.items ?? []);
-    } catch {
-      setRecentItems([]);
-    }
-  }
+  }, [currentParentId, query, selectedWorkspaceId]);
 
   useEffect(() => {
-    void Promise.all([loadFiles(currentParentId), loadRecentItems()]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentParentId, selectedWorkspaceId]);
-
-  useEffect(() => {
-    if (!workspaceIdFromQuery) {
+    if (loadingWorkspaces) {
       return;
     }
-    if (workspaceIdFromQuery !== selectedWorkspaceId) {
-      setSelectedWorkspaceId(workspaceIdFromQuery);
-    }
-  }, [selectedWorkspaceId, setSelectedWorkspaceId, workspaceIdFromQuery]);
+    void loadStorage(currentParentId, query);
+  }, [currentParentId, loadStorage, loadingWorkspaces, query, selectedWorkspaceId]);
 
   useEffect(() => {
     if (!highlightedEntityId) {
       return;
     }
-    const targetEntityId = highlightedEntityId;
-    if (entities.some((entity) => entity.id === highlightedEntityId)) {
-      return;
+
+    const match = entities.find((entity) => entity.id === highlightedEntityId) ?? null;
+    setSelectedEntity(match);
+
+    if (match?.type === "file") {
+      setPreviewEntity(match);
     }
+  }, [entities, highlightedEntityId]);
 
-    let cancelled = false;
-
-    async function resolveEntityRoute() {
-      try {
-        const detail = await getEntityDetail(targetEntityId);
-        if (cancelled) {
-          return;
-        }
-        const parentCrumb = detail.path.length > 1 ? detail.path[detail.path.length - 2] : null;
-        const parentId = parentCrumb?.kind === "entity" ? parentCrumb.id : null;
-
-        if (parentId !== currentParentId) {
-          router.replace(
-            buildStorageHref({
-              entityId: targetEntityId,
-              parentId,
-              workspaceId: selectedWorkspaceId ?? workspaceIdFromQuery ?? undefined,
-            }),
-          );
-        }
-      } catch {
-        // Ignore deep-link resolution issues and keep current view.
+  useEffect(() => {
+    function handleNewFolderRequest() {
+      if (isWriteBlocked) {
+        toast({
+          title: "Action unavailable",
+          description: writeBlockReason ?? "This workspace is currently read-only.",
+          tone: "error",
+        });
+        return;
       }
+      setCreateFolderOpen(true);
     }
 
-    void resolveEntityRoute();
+    function handleRefreshRequest() {
+      void Promise.all([refreshSummary(), loadStorage(currentParentId, query)]);
+    }
+
+    window.addEventListener("vanium:new-folder-request", handleNewFolderRequest);
+    window.addEventListener("vanium:page-refresh-request", handleRefreshRequest);
+
     return () => {
-      cancelled = true;
+      window.removeEventListener("vanium:new-folder-request", handleNewFolderRequest);
+      window.removeEventListener("vanium:page-refresh-request", handleRefreshRequest);
     };
-  }, [
-    currentParentId,
-    entities,
-    highlightedEntityId,
-    router,
-    selectedWorkspaceId,
-    workspaceIdFromQuery,
-  ]);
-
-  const usedBytes = summary?.storage_used_bytes ?? selectedWorkspace?.storage_used_bytes ?? 0;
-  const quotaBytes = summary?.storage_quota_bytes ?? selectedWorkspace?.storage_quota_bytes ?? 0;
-
-  async function handleCreateFolder() {
-    if (isReadOnly) {
-      toast({
-        title: "Create folder unavailable",
-        description: writeBlockReason ?? "This workspace is currently read-only.",
-        tone: "error",
-      });
-      return;
-    }
-
-    const normalizedName = folderName.trim();
-    if (!normalizedName) {
-      toast({
-        title: "Folder name required",
-        description: "Enter a folder name first.",
-        tone: "error",
-      });
-      return;
-    }
-
-    setWorkingEntityId("create-folder");
-    try {
-      await createFolder({
-        name: normalizedName,
-        parentId: currentParentId,
-        workspaceId: selectedWorkspaceId ?? undefined,
-      });
-      setFolderName("");
-      await Promise.all([loadFiles(currentParentId, query), loadRecentItems(), refreshSummary()]);
-      toast({
-        title: "Folder created",
-        description: `${normalizedName} is ready.`,
-        tone: "success",
-      });
-    } catch (cause) {
-      toast({
-        title: "Folder creation failed",
-        description: cause instanceof Error ? cause.message : "Unable to create folder.",
-        tone: "error",
-      });
-    } finally {
-      setWorkingEntityId(null);
-    }
-  }
+  }, [currentParentId, isWriteBlocked, loadStorage, query, refreshSummary, toast, writeBlockReason]);
 
   async function handleUpload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -280,16 +251,16 @@ export default function StoragePage() {
         parentId: currentParentId,
         workspaceId: selectedWorkspaceId ?? undefined,
       });
-      await Promise.all([loadFiles(currentParentId, query), loadRecentItems(), refreshSummary()]);
+      await Promise.all([refreshSummary(), loadStorage(currentParentId, query)]);
       toast({
         title: "Upload complete",
-        description: `${file.name} uploaded.`,
+        description: `${file.name} uploaded to My Storage.`,
         tone: "success",
       });
     } catch (cause) {
       toast({
         title: "Upload failed",
-        description: cause instanceof Error ? cause.message : "Unable to upload this file.",
+        description: getUploadErrorMessage(cause),
         tone: "error",
       });
     } finally {
@@ -300,7 +271,42 @@ export default function StoragePage() {
     }
   }
 
-  async function handleDelete(entity: EntitySummary) {
+  async function handleCreateFolder(name: string) {
+    if (isReadOnly) {
+      toast({
+        title: "Create folder unavailable",
+        description: writeBlockReason ?? "This workspace is currently read-only.",
+        tone: "error",
+      });
+      return;
+    }
+
+    setWorkingEntityId("create-folder");
+    try {
+      await createFolder({
+        name,
+        parentId: currentParentId,
+        workspaceId: selectedWorkspaceId ?? undefined,
+      });
+      await Promise.all([refreshSummary(), loadStorage(currentParentId, query)]);
+      toast({
+        title: "Folder created",
+        description: `${name} was created.`,
+        tone: "success",
+      });
+    } catch (cause) {
+      toast({
+        title: "Create folder failed",
+        description: cause instanceof Error ? cause.message : "Unable to create folder.",
+        tone: "error",
+      });
+      throw cause;
+    } finally {
+      setWorkingEntityId(null);
+    }
+  }
+
+  const handleDelete = useCallback(async (entity: EntitySummary) => {
     if (isReadOnly) {
       toast({
         title: "Action unavailable",
@@ -313,7 +319,10 @@ export default function StoragePage() {
     setWorkingEntityId(entity.id);
     try {
       await deleteEntity(entity.id);
-      await Promise.all([loadFiles(currentParentId, query), loadRecentItems(), refreshSummary()]);
+      if (selectedEntity?.id === entity.id) {
+        setSelectedEntity(null);
+      }
+      await Promise.all([refreshSummary(), loadStorage(currentParentId, query)]);
       toast({
         title: "Moved to Trash",
         description: `${entity.name} can be restored from Trash.`,
@@ -322,15 +331,15 @@ export default function StoragePage() {
     } catch (cause) {
       toast({
         title: "Move failed",
-        description: cause instanceof Error ? cause.message : "Unable to move this item to Trash.",
+        description: cause instanceof Error ? cause.message : "Unable to move this file or folder.",
         tone: "error",
       });
     } finally {
       setWorkingEntityId(null);
     }
-  }
+  }, [currentParentId, isReadOnly, loadStorage, query, refreshSummary, selectedEntity?.id, toast, writeBlockReason]);
 
-  async function handleDownload(entity: EntitySummary) {
+  const handleDownload = useCallback(async (entity: EntitySummary) => {
     if (entity.type !== "file") {
       return;
     }
@@ -338,19 +347,10 @@ export default function StoragePage() {
     setDownloadingEntityId(entity.id);
     try {
       const response = await downloadEntityFile(entity.id);
-      const fileName = response.filename?.trim() || entity.name || "download";
-      const url = URL.createObjectURL(response.blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = fileName;
-      anchor.rel = "noopener";
-      anchor.style.display = "none";
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
+      const fileName = response.filename || entity.name || "download";
+      triggerBrowserDownload(response.blob, fileName);
       toast({
-        title: "Download ready",
+        title: "Download complete",
         description: `${fileName} downloaded.`,
         tone: "success",
       });
@@ -363,286 +363,320 @@ export default function StoragePage() {
     } finally {
       setDownloadingEntityId(null);
     }
+  }, [toast]);
+
+  const handleOpenFolder = useCallback((entity: EntitySummary) => {
+    router.push(
+      buildStorageHref({
+        parentId: entity.id,
+        workspaceId: selectedWorkspaceId ?? workspaceIdFromQuery,
+      }),
+    );
+  }, [router, selectedWorkspaceId, workspaceIdFromQuery]);
+
+  const handleShare = useCallback((entity: EntitySummary) => {
+    if (isReadOnly) {
+      toast({
+        title: "Share unavailable",
+        description: writeBlockReason ?? "This workspace is currently read-only.",
+        tone: "error",
+      });
+      return;
+    }
+
+    setShareTarget(entity);
+  }, [isReadOnly, toast, writeBlockReason]);
+
+  async function handleSubmitShare(params: { role: "viewer" | "editor"; userId: string }) {
+    if (!shareTarget) {
+      return;
+    }
+
+    setSharing(true);
+    try {
+      await shareEntity({
+        entityId: shareTarget.id,
+        role: params.role,
+        userId: params.userId,
+      });
+
+      toast({
+        title: "Shared successfully",
+        description: `${shareTarget.name} was shared successfully.`,
+        tone: "success",
+      });
+
+      setShareTarget(null);
+      await loadStorage(currentParentId, query);
+    } catch (cause) {
+      toast({
+        title: "Could not share this item",
+        description: cause instanceof Error ? cause.message : "Could not share this item. Please try again.",
+        tone: "error",
+      });
+      throw cause;
+    } finally {
+      setSharing(false);
+    }
   }
 
-  function openEntity(entity: EntitySummary) {
+  const handleSelect = useCallback((entity: EntitySummary) => {
+    setSelectedEntity(entity);
+
     if (entity.type === "folder") {
-      router.push(
-        buildStorageHref({
-          parentId: entity.id,
-          workspaceId: selectedWorkspaceId ?? undefined,
-        }),
-      );
+      handleOpenFolder(entity);
       return;
     }
 
     setPreviewEntity(entity);
-  }
-
-  function openCrumb(crumb: BreadcrumbItem | null) {
-    router.push(
+    router.replace(
       buildStorageHref({
-        parentId: crumb?.kind === "entity" ? crumb.id : null,
-        workspaceId: selectedWorkspaceId ?? undefined,
+        entityId: entity.id,
+        parentId: currentParentId,
+        workspaceId: selectedWorkspaceId ?? workspaceIdFromQuery,
       }),
     );
-  }
+  }, [currentParentId, handleOpenFolder, router, selectedWorkspaceId, workspaceIdFromQuery]);
 
-  const breadcrumbItems = path;
-  const folderCount = entities.filter((entity) => entity.type === "folder").length;
-  const fileCount = entities.filter((entity) => entity.type === "file").length;
+  const handleNavigateBreadcrumb = useCallback((item: BreadcrumbItem | null) => {
+    const parentId = item?.kind === "entity" ? item.id : null;
+
+    router.push(
+      buildStorageHref({
+        parentId,
+        workspaceId: selectedWorkspaceId ?? workspaceIdFromQuery,
+      }),
+    );
+  }, [router, selectedWorkspaceId, workspaceIdFromQuery]);
+
+  const handleClosePreview = useCallback(() => {
+    setPreviewEntity(null);
+    if (!highlightedEntityId) {
+      return;
+    }
+
+    router.replace(
+      buildStorageHref({
+        parentId: currentParentId,
+        workspaceId: selectedWorkspaceId ?? workspaceIdFromQuery,
+      }),
+    );
+  }, [currentParentId, highlightedEntityId, router, selectedWorkspaceId, workspaceIdFromQuery]);
+
+  const handleSortModeChange = useCallback((value: ExplorerSortMode) => {
+    setSortMode(value);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(SORT_MODE_STORAGE_KEY, value);
+    }
+  }, []);
+
+  const handleViewModeChange = useCallback((value: ExplorerViewMode) => {
+    setViewMode(value);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, value);
+    }
+  }, []);
+
+  const currentFolderName = path[path.length - 1]?.name ?? "My Storage";
+  const creatingFolder = workingEntityId === "create-folder";
 
   return (
     <>
       <input className="hidden" onChange={handleUpload} ref={fileInputRef} type="file" />
+      <CreateFolderModal
+        loading={workingEntityId === "create-folder"}
+        onClose={() => setCreateFolderOpen(false)}
+        onSubmit={handleCreateFolder}
+        open={createFolderOpen}
+      />
+      <ShareEntityModal
+        entityName={shareTarget?.name}
+        entityType={shareTarget?.type}
+        loading={sharing}
+        onClose={() => setShareTarget(null)}
+        onSubmit={handleSubmitShare}
+        open={Boolean(shareTarget)}
+      />
+      {previewEntity ? (
+        <FilePreviewModal entity={previewEntity} onClose={handleClosePreview} open />
+      ) : null}
 
       <PageHeader
-        actions={
-          <>
-            <Button
-              className="h-11 rounded-[1.1rem] px-5"
-              disabled={isWriteBlocked}
-              onClick={() => fileInputRef.current?.click()}
-              type="button"
-            >
-              <Upload className="size-4" />
-              {isReadOnly ? "Read-only" : isWriteBlocked ? "Upload disabled" : uploading ? "Uploading..." : "Upload file"}
-            </Button>
-            <Button className="h-11 rounded-[1.1rem] px-5" onClick={() => void loadFiles()} type="button" variant="outline">
-              <RefreshCw className="size-4" />
-              Refresh
-            </Button>
-          </>
-        }
         badges={[
-          { label: "My Files", tone: "success" },
-          { label: selectedWorkspace?.name ?? "Personal space", tone: "default" },
+          { label: selectedWorkspace?.name ?? "Workspace", tone: "neutral" },
+          { label: currentFolderName, tone: "success" },
         ]}
-        description="Browse files, open folders, and keep your work organized in one simple view."
+        description="Browse files with familiar folders, breadcrumbs, and a preview panel for quick details."
         meta={[
-          { label: "Visible items", value: String(entities.length) },
-          { label: "Recent", value: String(recentItems.length) },
-          { label: "View", value: viewMode === "grid" ? "Grid" : "List" },
+          { label: "Files", value: String(entities.length) },
+          { label: "Location", value: currentFolderName },
+          { label: "Last updated", value: entities[0] ? formatRelativeTime(entities[0].updated_at ?? entities[0].created_at) : "None" },
         ]}
-        title="My Files"
+        title="My Storage"
       />
 
-      <div className="grid gap-6 xl:grid-cols-[1.08fr_0.92fr]">
+      <div className="space-y-10">
+      <SectionCard
+        description="Plan and usage are shown here so storage limits are always clear."
+        eyebrow="Storage Overview"
+        title="Storage overview"
+      >
+        <StorageUsageCard
+          onUpgrade={() => router.push("/dashboard/plan")}
+          plan={summary?.plan ?? plan}
+          quotaBytes={summary?.storage_quota_bytes ?? usage.quotaBytes}
+          usedBytes={summary?.storage_used_bytes ?? usage.usedBytes}
+          warning={summary?.usage_warning}
+        />
+      </SectionCard>
+
+      <div className="grid gap-6 xl:grid-cols-[1.55fr_0.95fr]">
         <SectionCard
-          description="Use simple breadcrumbs, search, and quick actions."
-          eyebrow="Files"
-          title={currentParentId ? path[path.length - 1]?.name ?? "Folder" : "All files"}
+          description="Browse files and folders with a simple, user-first explorer."
+          eyebrow="Explorer"
+          title="Files and folders"
         >
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2 rounded-[1.1rem] border border-white/8 bg-black/20 p-2">
-              <Button
-                className="rounded-full px-4"
-                onClick={() => router.push(buildStorageHref({ workspaceId: selectedWorkspaceId ?? undefined }))}
-                type="button"
-                variant="outline"
-              >
-                My Files
-              </Button>
-              {breadcrumbItems.map((crumb, index) => (
-                <div className="flex items-center gap-2" key={`${crumb.id}-${index}`}>
-                  <ChevronRight className="size-4 text-muted-foreground" />
-                  <Button className="rounded-full px-4" onClick={() => openCrumb(crumb)} type="button" variant="ghost">
-                    {crumb.name}
-                  </Button>
-                </div>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  className="h-9 rounded-lg px-3"
+                  disabled={isWriteBlocked || uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  type="button"
+                >
+                  <Upload className="size-4" />
+                  {uploading ? "Uploading..." : "Upload File"}
+                </Button>
+                <Button
+                  className="h-9 rounded-lg px-3"
+                  disabled={isWriteBlocked || creatingFolder}
+                  onClick={() => setCreateFolderOpen(true)}
+                  type="button"
+                  variant="outline"
+                >
+                  <FolderPlus className="size-4" />
+                  {creatingFolder ? "Creating..." : "New Folder"}
+                </Button>
+                <Button
+                  className="h-9 rounded-lg px-3"
+                  disabled={loading || uploading}
+                  onClick={() => void Promise.all([refreshSummary(), loadStorage(currentParentId, query)])}
+                  type="button"
+                  variant="outline"
+                >
+                  <RefreshCcw className="size-4" />
+                  Refresh
+                </Button>
+              </div>
+              <Badge variant="outline">{entities.length} files</Badge>
+            </div>
+            <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/6 px-3 py-2 text-xs text-[var(--text-soft)]">
+              <ShieldCheck className="size-3.5 text-orange-500 dark:text-orange-300" />
+              Access controlled by your workspace permissions.
             </div>
 
             <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-              <Input
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    void loadFiles(currentParentId, query);
-                  }
-                }}
-                placeholder="Search files and folders"
-                value={query}
-              />
-              <Button className="h-11 rounded-[1rem] px-4" onClick={() => void loadFiles(currentParentId, query)} type="button" variant="outline">
-                <Search className="size-4" />
-                Search
-              </Button>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
-              <Input
-                onChange={(event) => setFolderName(event.target.value)}
-                placeholder="Folder name"
-                value={folderName}
-              />
-              <Button
-                className="h-11 rounded-[1rem] px-4"
-                disabled={isReadOnly || workingEntityId === "create-folder"}
-                onClick={handleCreateFolder}
-                type="button"
-                variant="outline"
-              >
-                <FolderPlus className="size-4" />
-                {isReadOnly ? "Read-only" : workingEntityId === "create-folder" ? "Creating..." : "New folder"}
-              </Button>
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  className="h-10 rounded-lg bg-black/25 pl-10"
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      void loadStorage(currentParentId, event.currentTarget.value);
+                    }
+                  }}
+                  placeholder="Search files and folders"
+                  value={query}
+                />
+              </div>
               <div className="flex items-center gap-2">
-                <Button
-                  className="h-11 rounded-[1rem] px-3"
-                  onClick={() => updateViewMode("grid")}
-                  type="button"
-                  variant={viewMode === "grid" ? "default" : "outline"}
-                >
-                  <Grid2X2 className="size-4" />
-                  Grid
+                <Button className="h-10 rounded-lg px-4" onClick={() => void loadStorage(currentParentId, query)} type="button" variant="outline">
+                  Search
                 </Button>
-                <Button
-                  className="h-11 rounded-[1rem] px-3"
-                  onClick={() => updateViewMode("list")}
-                  type="button"
-                  variant={viewMode === "list" ? "default" : "outline"}
-                >
-                  <List className="size-4" />
-                  List
-                </Button>
+                {query ? (
+                  <Button
+                    className="h-10 rounded-lg px-4"
+                    onClick={() => {
+                      setQuery("");
+                      void loadStorage(currentParentId, "");
+                    }}
+                    type="button"
+                    variant="ghost"
+                  >
+                    Clear
+                  </Button>
+                ) : null}
               </div>
             </div>
-          </div>
-        </SectionCard>
 
-        <StorageQuotaCard
-          ctaLabel="Upgrade (coming soon)"
-          onCtaClick={() =>
-            toast({
-              title: "Upgrade flow coming soon",
-              description: "Upgrade checkout will arrive in a later phase.",
-              tone: "success",
-            })
-          }
-          plan={summary?.plan ?? selectedWorkspace?.plan}
-          quotaBytes={quotaBytes}
-          usedBytes={usedBytes}
-          warning={summary?.usage_warning}
-        />
-      </div>
+            <Breadcrumb items={path} onNavigate={handleNavigateBreadcrumb} />
 
-      <div className="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
-        <SectionCard
-          description="Open folders, preview files, and manage downloads from one place."
-          eyebrow="File browser"
-          title="Files and folders"
-        >
-          {loading ? (
-            <TableSkeleton rows={6} />
-          ) : error ? (
-            <ErrorState
-              description={error}
-              eyebrow="My Files"
-              onAction={() => void loadFiles()}
-              title="My Files is unavailable"
-            />
-          ) : entities.length === 0 ? (
-            <EmptyState
-              actionLabel={isWriteBlocked ? undefined : "Upload file"}
-              description={
-                isWriteBlocked
-                  ? (writeBlockReason ?? "This workspace is currently read-only.")
-                  : "Start your Vanium library by uploading your first file or creating a folder for your project."
-              }
-              eyebrow="My Files"
-              onAction={isWriteBlocked ? undefined : () => fileInputRef.current?.click()}
-              title="This folder is empty"
-            />
-          ) : (
-            <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-[1rem] border border-orange-400/20 bg-orange-500/10 px-3 py-2.5">
-                  <p className="text-xs uppercase tracking-[0.16em] text-orange-200">Folders</p>
-                  <p className="mt-1 text-sm font-semibold text-white">{folderCount}</p>
-                </div>
-                <div className="rounded-[1rem] border border-white/10 bg-white/5 px-3 py-2.5">
-                  <p className="text-xs uppercase tracking-[0.16em] text-slate-300">Files</p>
-                  <p className="mt-1 text-sm font-semibold text-white">{fileCount}</p>
-                </div>
-              </div>
-              <FileList
-                disableWriteActions={isReadOnly}
+            {loading ? (
+              <TableSkeleton rows={8} />
+            ) : error ? (
+              <ErrorState
+                description="Check your connection or try refreshing."
+                eyebrow="My Storage"
+                onAction={() => void loadStorage()}
+                title="Unable to load your files"
+              />
+            ) : entities.length === 0 ? (
+              <EmptyState
+                actionLabel={isWriteBlocked ? undefined : "Upload File"}
+                description={
+                  query
+                    ? "No files matched your search."
+                    : "Upload a file or create a folder to get started."
+                }
+                eyebrow="My Storage"
+                onAction={isWriteBlocked ? undefined : () => fileInputRef.current?.click()}
+                title={
+                  query
+                    ? "No matching files"
+                    : "This folder is empty"
+                }
+              />
+            ) : (
+              <FileExplorer
                 downloadingEntityId={downloadingEntityId}
-                highlightedEntityId={highlightedEntityId}
+                highlightedEntityId={selectedEntity?.id ?? highlightedEntityId}
                 items={entities}
-                onDelete={(entity) => void handleDelete(entity)}
-                onDownload={(entity) => void handleDownload(entity)}
-                onOpen={openEntity}
-                onPreview={setPreviewEntity}
+                onDelete={handleDelete}
+                onDownload={handleDownload}
+                onOpenFolder={handleOpenFolder}
+                onPreviewFile={handleSelect}
+                onShare={handleShare}
+                onSortModeChange={handleSortModeChange}
+                onViewModeChange={handleViewModeChange}
+                readOnly={isReadOnly}
+                sortMode={sortMode}
                 viewMode={viewMode}
                 workingEntityId={workingEntityId}
               />
-            </div>
-          )}
+            )}
+          </div>
         </SectionCard>
 
-        <div className="space-y-6">
-          <SectionCard
-            description="Jump back into recently updated files."
-            eyebrow="Recent"
-            title="Recent files"
-          >
-            {recentItems.length === 0 ? (
-              <EmptyState
-                description="Recent files will appear here as you work."
-                eyebrow="Recent files"
-                title="No recent files yet"
-              />
-            ) : (
-              <div className="space-y-3">
-                {recentItems.slice(0, 5).map((item) => (
-                  <button
-                    className="w-full rounded-[1.15rem] border border-white/8 bg-black/20 px-4 py-3 text-left transition-colors hover:bg-white/8"
-                    key={item.id}
-                    onClick={() =>
-                      router.push(
-                        buildStorageHref({
-                          entityId: item.id,
-                          workspaceId: item.workspace_id ?? selectedWorkspaceId ?? undefined,
-                        }),
-                      )
-                    }
-                    type="button"
-                  >
-                    <p className="font-medium text-white">{item.name}</p>
-                    <p className="mt-1 text-sm text-slate-300">
-                      {formatRelativeTime(item.updated_at ?? item.created_at)}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">{formatDateTime(item.updated_at ?? item.created_at)}</p>
-                  </button>
-                ))}
-              </div>
-            )}
-          </SectionCard>
-
-          <SectionCard
-            description="Inline preview is available for images, PDF, and text files."
-            eyebrow="Preview"
-            title="File preview"
-          >
-            <div className="rounded-[1.2rem] border border-dashed border-white/12 bg-black/20 p-4">
-              <p className="text-sm font-semibold text-white">Preview is now live</p>
-              <p className="mt-2 text-sm text-slate-300">
-                Click any file to preview it inside Vanium. Unsupported formats gracefully fall back to download.
-              </p>
-              <div className="mt-3">
-                <Badge variant="outline">jpg, png, webp, pdf, txt, json</Badge>
-              </div>
-            </div>
-          </SectionCard>
-        </div>
+        <SectionCard
+          description="Preview files, inspect metadata, and review activity without leaving this page."
+          eyebrow="Preview Panel"
+          title="Preview and details"
+        >
+          <RightPanel selectedEntity={selectedEntity} workspaceId={selectedWorkspaceId} />
+        </SectionCard>
       </div>
 
-      <FilePreviewModal
-        entity={previewEntity}
-        onClose={() => setPreviewEntity(null)}
-        open={Boolean(previewEntity)}
-      />
+      {selectedEntity ? (
+        <section className="vanium-glass-soft rounded-[1.1rem] p-5 text-xs text-slate-300">
+          <p>
+            Selected: <span className="font-semibold text-white">{selectedEntity.name}</span> • {selectedEntity.type}
+            {selectedEntity.updated_at ? ` • Updated ${formatDateTime(selectedEntity.updated_at)}` : ""}
+          </p>
+        </section>
+      ) : null}
+      </div>
     </>
   );
 }

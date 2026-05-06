@@ -1,9 +1,0 @@
-nohup: ignoring input
-npm error code ENOENT
-npm error syscall open
-npm error path /home/vawriel/vanitech/package.json
-npm error errno -2
-npm error enoent Could not read package.json: Error: ENOENT: no such file or directory, open '/home/vawriel/vanitech/package.json'
-npm error enoent This is related to npm not being able to find a file.
-npm error enoent
-npm error A complete log of this run can be found in: /home/vawriel/.npm/_logs/2026-04-15T00_28_13_551Z-debug-0.log

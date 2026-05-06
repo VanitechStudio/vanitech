@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 
 from app.connectors.registry import get_connector
+from app.core.config import settings
 from app.models.product import Product
 from app.models.tenant import Tenant
 from app.services.audit_service import log_audit_event
@@ -45,11 +46,27 @@ def run_tenant_health_check(
 
     connector_type = ((product.connector_type or "dummy").strip().lower()) or "dummy"
 
+    connector_kwargs = {}
+    if connector_type == "pecs":
+        connector_kwargs = {
+            "base_url": product.base_url,
+            "api_key": settings.pecs_connector_api_key,
+            "product_code": settings.pecs_connector_product_code,
+            "timeout": settings.pecs_connector_timeout_seconds,
+        }
+
     try:
-        connector = get_connector(
-            product_code=product.code,
-            connector_type=connector_type,
-        )
+        if "product_code" in connector_kwargs:
+            connector = get_connector(
+                connector_type=connector_type,
+                **connector_kwargs,
+            )
+        else:
+            connector = get_connector(
+                product_code=product.code,
+                connector_type=connector_type,
+                **connector_kwargs,
+            )
     except ValueError as exc:
         raise ConnectorExecutionValidationError(str(exc)) from exc
 

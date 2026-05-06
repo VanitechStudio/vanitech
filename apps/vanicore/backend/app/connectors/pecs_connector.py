@@ -6,6 +6,9 @@ from app.connectors.http_client import HTTPClient, HTTPClientError
 from app.core.config import settings
 
 
+DEFAULT_PECS_INTERNAL_BASE_URL = "http://pecs-backend:8000"
+
+
 class PecsConnector(BaseConnector):
     def __init__(
         self,
@@ -17,9 +20,11 @@ class PecsConnector(BaseConnector):
         **kwargs,
     ):
         super().__init__(**kwargs)
-        resolved_base_url = (base_url or "").strip()
-        if not resolved_base_url:
-            raise ValueError("PECS connector base_url is required")
+        resolved_base_url = (
+            (settings.pecs_internal_base_url or "").strip()
+            or (base_url or "").strip()
+            or DEFAULT_PECS_INTERNAL_BASE_URL
+        )
 
         self.base_url = resolved_base_url.rstrip("/")
         self.api_key = (api_key or settings.pecs_connector_api_key or "").strip()

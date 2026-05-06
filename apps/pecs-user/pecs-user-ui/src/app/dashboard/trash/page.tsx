@@ -1,87 +1,62 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import type { LucideIcon } from "lucide-react";
-import { RefreshCw, RotateCcw, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
+import { DeleteTrashItemModal } from "@/components/modals/delete-trash-item-modal";
 import { PageHeader } from "@/components/layout/page-header";
-import { StatCard } from "@/components/layout/stat-card";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/state/feedback-state";
-import { ActionMenu } from "@/components/ui/action-menu";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TrashTable } from "@/components/trash/trash-table";
 import { useToast } from "@/hooks/use-toast";
 import { forceDeleteEntity, getTrash, restoreEntity } from "@/lib/api";
-import {
-  formatDateTime,
-  formatEntityType,
-  formatPath,
-  formatRelativeTime,
-  getEntityTypeBadgeClassName,
-} from "@/lib/format";
 import type { EntitySummary } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
-interface TrashSignalProps {
-  description: string;
-  icon: LucideIcon;
-  label: string;
-  tone?: "orange" | "sky" | "emerald" | "slate";
-  value: string | number;
-}
+const PAGE_SIZE = 5;
 
-const signalToneClassName: Record<NonNullable<TrashSignalProps["tone"]>, string> = {
-  emerald: "border-emerald-400/20 bg-emerald-500/14 text-emerald-100",
-  orange: "border-orange-400/20 bg-orange-500/14 text-orange-100",
-  sky: "border-sky-400/20 bg-sky-500/14 text-sky-100",
-  slate: "border-slate-400/20 bg-slate-500/14 text-slate-100",
-};
+function preserveScrollPosition(anchor: HTMLDivElement | null, update: () => void) {
+  if (!anchor) {
+    update();
+    return;
+  }
 
-const signalGlowClassName: Record<NonNullable<TrashSignalProps["tone"]>, string> = {
-  emerald: "bg-emerald-400/12",
-  orange: "bg-orange-400/14",
-  sky: "bg-sky-400/12",
-  slate: "bg-slate-300/10",
-};
+  const previousTop = anchor.getBoundingClientRect().top;
+  update();
 
-function TrashSignal({ description, icon: Icon, label, tone = "orange", value }: TrashSignalProps) {
-  return (
-    <div className="relative overflow-hidden rounded-[1.45rem] border border-white/8 bg-black/20 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-      <div className={cn("absolute top-0 right-0 h-20 w-20 rounded-full blur-3xl", signalGlowClassName[tone])} />
-      <div className="relative flex items-start justify-between gap-4">
-        <div>
-          <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-muted-foreground">{label}</p>
-          <p className="mt-3 text-lg font-semibold text-white">{value}</p>
-          <p className="mt-2 max-w-[24ch] text-sm leading-6 text-slate-300">{description}</p>
-        </div>
-        <div className={cn("rounded-[1.15rem] border p-2.5", signalToneClassName[tone])}>
-          <Icon className="size-4" />
-        </div>
-      </div>
-    </div>
-  );
+  window.requestAnimationFrame(() => {
+    const nextTop = anchor.getBoundingClientRect().top;
+    const delta = nextTop - previousTop;
+    if (Math.abs(delta) > 0.5) {
+      window.scrollBy({ top: delta });
+    }
+  });
 }
 
 export default function TrashPage() {
+  const router = useRouter();
   const { toast } = useToast();
 
-  const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<EntitySummary[]>([]);
-  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [workingEntityId, setWorkingEntityId] = useState<string | null>(null);
+  const [pendingDeleteEntity, setPendingDeleteEntity] = useState<EntitySummary | null>(null);
+  const [deletingForever, setDeletingForever] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const listAnchorRef = useRef<HTMLDivElement | null>(null);
 
   async function loadTrash(nextQuery = query) {
     setLoading(true);
     setError(null);
 
     try {
-      setItems(await getTrash({ q: nextQuery || undefined }));
+      const response = await getTrash({ q: nextQuery || undefined });
+      setItems(response);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to load Trash right now.");
+      setItems([]);
+      setError(cause instanceof Error ? cause.message : "Unable to load Trash.");
     } finally {
       setLoading(false);
     }
@@ -92,41 +67,48 @@ export default function TrashPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const totals = useMemo(
-    () =>
-      items.reduce(
-        (accumulator, item) => {
-          if (item.type === "folder") {
-            accumulator.folders += 1;
-          } else {
-            accumulator.files += 1;
-          }
+  useEffect(() => {
+    function handleRefreshRequest() {
+      void loadTrash(query);
+    }
 
-          return accumulator;
-        },
-        { files: 0, folders: 0 },
-      ),
+    window.addEventListener("vanium:page-refresh-request", handleRefreshRequest);
+    return () => {
+      window.removeEventListener("vanium:page-refresh-request", handleRefreshRequest);
+    };
+  }, [query]);
+
+  const totals = useMemo(
+    () => ({
+      files: items.filter((item) => item.type === "file").length,
+      folders: items.filter((item) => item.type === "folder").length,
+    }),
     [items],
   );
 
-  const roomLinkedCount = items.filter((item) => item.room !== null).length;
-  const latestDeleted = items.find((item) => item.deleted_at) ?? null;
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [query, items.length]);
+
+  const visibleItems = useMemo(() => items.slice(0, visibleCount), [items, visibleCount]);
+  const canShowMore = visibleCount < items.length;
+  const canCollapse = items.length > PAGE_SIZE && visibleCount > PAGE_SIZE;
 
   async function handleRestore(entity: EntitySummary) {
     setWorkingEntityId(entity.id);
 
     try {
       await restoreEntity(entity.id);
+      await loadTrash(query);
       toast({
-        description: `${entity.name} is back in your workspace.`,
         title: "Item restored",
+        description: `${entity.name} returned to storage.`,
         tone: "success",
       });
-      await loadTrash();
     } catch (cause) {
       toast({
-        description: cause instanceof Error ? cause.message : "Unable to restore that item.",
         title: "Restore failed",
+        description: cause instanceof Error ? cause.message : "Unable to restore this item.",
         tone: "error",
       });
     } finally {
@@ -134,289 +116,159 @@ export default function TrashPage() {
     }
   }
 
-  async function handlePermanentDelete(entity: EntitySummary) {
-    if (!window.confirm(`Permanently delete "${entity.name}"? This cannot be undone.`)) {
+  function handleDeleteForever(entity: EntitySummary) {
+    if (deletingForever) {
       return;
     }
 
-    setWorkingEntityId(entity.id);
+    setPendingDeleteEntity(entity);
+  }
+
+  async function handleConfirmDeleteForever() {
+    if (!pendingDeleteEntity) {
+      return;
+    }
+
+    const targetEntity = pendingDeleteEntity;
+
+    setDeletingForever(true);
+    setWorkingEntityId(targetEntity.id);
 
     try {
-      await forceDeleteEntity(entity.id);
+      await forceDeleteEntity(targetEntity.id);
+      await loadTrash(query);
+      setPendingDeleteEntity(null);
       toast({
-        description: `${entity.name} was permanently removed.`,
-        title: "Item deleted permanently",
+        title: "Deleted forever",
+        description: `${targetEntity.name} was permanently removed.`,
         tone: "success",
       });
-      await loadTrash();
     } catch (cause) {
       toast({
-        description: cause instanceof Error ? cause.message : "Unable to permanently delete that item.",
         title: "Permanent delete failed",
+        description: cause instanceof Error ? cause.message : "Unable to delete this item forever.",
         tone: "error",
       });
     } finally {
+      setDeletingForever(false);
       setWorkingEntityId(null);
     }
+  }
+
+  function handleCloseDeleteForeverModal() {
+    if (deletingForever) {
+      return;
+    }
+
+    setPendingDeleteEntity(null);
   }
 
   return (
     <>
+      <DeleteTrashItemModal
+        itemName={pendingDeleteEntity?.name ?? "this item"}
+        loading={deletingForever}
+        onClose={handleCloseDeleteForeverModal}
+        onConfirm={handleConfirmDeleteForever}
+        open={Boolean(pendingDeleteEntity)}
+      />
       <PageHeader
-        actions={
-          <Button className="h-11 rounded-[1.15rem] px-5" onClick={() => void loadTrash()} type="button" variant="outline">
-            <RefreshCw className="size-4" />
-            Refresh trash
-          </Button>
-        }
         badges={[
-          { label: "Recovery queue", tone: "success" },
-          { label: "Restore items", tone: "default" },
-          { label: "Permanent delete", tone: "warning" },
+          { label: "Trash", tone: "warning" },
+          { label: "Recovery", tone: "success" },
         ]}
-        description="Restore items when needed, or permanently remove them once you are sure."
+        description="Restore deleted files and folders, or remove them forever when you are sure."
         meta={[
-          { label: "Trash items", value: String(items.length) },
-          { label: "Folders", value: String(totals.folders) },
+          { label: "Files in trash", value: String(items.length) },
           { label: "Files", value: String(totals.files) },
+          { label: "Folders", value: String(totals.folders) },
         ]}
         title="Trash"
       />
 
-      <section className="relative overflow-hidden rounded-[2.1rem] border border-white/8 bg-[linear-gradient(145deg,rgba(11,22,39,0.95),rgba(9,17,30,0.9))] p-6 shadow-[0_30px_95px_-60px_rgba(8,15,30,0.95)] sm:p-8">
-        <div className="absolute top-0 right-0 h-48 w-48 rounded-full bg-orange-500/16 blur-3xl" />
-        <div className="absolute bottom-0 left-8 h-36 w-36 rounded-full bg-sky-500/10 blur-3xl" />
-        <div className="relative grid gap-8 xl:grid-cols-[1.08fr_0.92fr] xl:items-start">
-          <div className="space-y-6">
-            <div className="space-y-3">
-              <p className="text-[0.72rem] font-semibold uppercase tracking-[0.24em] text-orange-300/85">Recovery space</p>
-              <div>
-                <h2 className="text-[1.9rem] font-semibold tracking-tight text-white">
-                  {latestDeleted?.name ?? "Nothing is lost until you choose to remove it forever"}
-                </h2>
-                <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">
-                  {latestDeleted
-                    ? `${latestDeleted.name} was deleted ${formatRelativeTime(latestDeleted.deleted_at)}. You can restore it now, or permanently remove it only when you are sure.`
-                    : "Trash is currently clear. When items are deleted from storage or rooms, they land here first so recovery stays simple and safe."}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {latestDeleted ? (
-                <>
-                  <Badge variant="outline">{formatDateTime(latestDeleted.deleted_at)}</Badge>
-                  <Badge variant="outline">{latestDeleted.room ? "Room-linked item" : "Personal storage item"}</Badge>
-                  <Badge variant="outline">{formatEntityType(latestDeleted.type)}</Badge>
-                </>
-              ) : (
-                <>
-                  <Badge variant="outline">Recovery queue is clear</Badge>
-                  <Badge variant="outline">Future deletes will land here first</Badge>
-                </>
-              )}
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TrashSignal
-                description="Everything currently recoverable from Trash."
-                icon={Trash2}
-                label="Recoverable items"
-                tone="orange"
-                value={items.length}
-              />
-              <TrashSignal
-                description="Items tied to room context through their breadcrumb path."
-                icon={RotateCcw}
-                label="Room-linked"
-                tone="sky"
-                value={roomLinkedCount}
-              />
-              <TrashSignal
-                description="Folders currently waiting in Trash."
-                icon={ShieldCheck}
-                label="Folders"
-                tone="emerald"
-                value={totals.folders}
-              />
-              <TrashSignal
-                description="Files currently waiting in Trash."
-                icon={Trash2}
-                label="Files"
-                tone="slate"
-                value={totals.files}
-              />
-            </div>
-          </div>
-
-          <div className="rounded-[1.95rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.07),rgba(255,255,255,0.03))] p-6 shadow-[0_24px_70px_-50px_rgba(8,15,30,0.95)]">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-orange-300/85">Recovery rules</p>
-                <h3 className="mt-2 text-xl font-semibold text-white">A safe stop before permanent removal</h3>
-              </div>
-              <Badge variant="outline">Safe by default</Badge>
-            </div>
-            <p className="mt-3 text-sm leading-7 text-slate-300">
-              Trash gives you a clear recovery step before anything is removed forever.
-            </p>
-
-            <div className="mt-5 space-y-3">
-              <div className="rounded-[1.35rem] border border-white/8 bg-black/20 px-4 py-4">
-                <p className="font-semibold text-white">Restore</p>
-                <p className="mt-2 text-sm leading-6 text-slate-300">
-                  Brings the item back into its workspace path.
-                </p>
-              </div>
-              <div className="rounded-[1.35rem] border border-white/8 bg-black/20 px-4 py-4">
-                <p className="font-semibold text-white">Delete permanently</p>
-                <p className="mt-2 text-sm leading-6 text-slate-300">
-                  Requires confirmation first, then removes the item permanently.
-                </p>
-              </div>
-              <div className="rounded-[1.35rem] border border-white/8 bg-black/20 px-4 py-4">
-                <p className="font-semibold text-white">Search the queue</p>
-                <p className="mt-2 text-sm leading-6 text-slate-300">
-                  Filter the recovery view before making a decision when many deleted items are present.
-                </p>
-              </div>
-            </div>
-          </div>
+      <section className="vanium-glass space-y-5 rounded-[1.2rem] p-5">
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+          <Input
+            className="h-10 rounded-lg bg-black/25"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                void loadTrash(event.currentTarget.value);
+              }
+            }}
+            placeholder="Search trash"
+            value={query}
+          />
+          <Button className="h-10 rounded-lg px-4" onClick={() => void loadTrash(query)} type="button" variant="outline">
+            Search
+          </Button>
         </div>
-      </section>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          description="Everything currently recoverable from Trash."
-          icon={Trash2}
-          label="Items"
-          tone="orange"
-          value={items.length}
-        />
-        <StatCard
-          description="Folders currently waiting in Trash."
-          icon={Trash2}
-          label="Folders"
-          tone="amber"
-          value={totals.folders}
-        />
-        <StatCard
-          description="Files currently waiting in Trash."
-          icon={Trash2}
-          label="Files"
-          tone="sky"
-          value={totals.files}
-        />
-        <StatCard
-          description="Items with room context included in their breadcrumb path."
-          icon={RotateCcw}
-          label="Room-linked"
-          tone="emerald"
-          value={roomLinkedCount}
-        />
-      </div>
-
-      <Card className="bg-[linear-gradient(180deg,rgba(255,255,255,0.07),rgba(255,255,255,0.03))]">
-        <CardHeader className="gap-4">
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-            <div>
-              <p className="text-[0.72rem] font-semibold uppercase tracking-[0.22em] text-orange-300/85">Recovery queue</p>
-              <CardTitle className="mt-2 text-[1.35rem] text-white">Restore or remove with confidence</CardTitle>
-              <CardDescription className="mt-2">
-                Search Trash, then restore or permanently delete with clear confirmation.
-              </CardDescription>
+        {loading ? (
+          <TableSkeleton rows={8} />
+        ) : error ? (
+          <ErrorState
+            description={error}
+            eyebrow="Trash"
+            onAction={() => void loadTrash(query)}
+            title="Trash unavailable"
+          />
+        ) : items.length === 0 ? (
+          <EmptyState
+            actionLabel="Upload File"
+            description="Deleted files and folders will appear here before permanent removal."
+            eyebrow="Trash"
+            onAction={() => router.push("/dashboard/storage")}
+            title="Trash is empty"
+          />
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-slate-400">
+                Showing {Math.min(visibleCount, items.length)} of {items.length} files
+              </p>
+              <div className="flex items-center gap-2">
+                {canShowMore ? (
+                  <button
+                    className="vanium-pressable rounded-lg border border-white/12 bg-white/6 px-3 py-2 text-xs font-medium text-white transition-colors duration-200 hover:bg-white/10"
+                    onClick={() =>
+                      preserveScrollPosition(listAnchorRef.current, () =>
+                        setVisibleCount((current) => Math.min(current + PAGE_SIZE, items.length)),
+                      )
+                    }
+                    type="button"
+                  >
+                    Show more
+                  </button>
+                ) : null}
+                {canCollapse ? (
+                  <button
+                    className="vanium-pressable rounded-lg border border-white/12 bg-white/4 px-3 py-2 text-xs font-medium text-slate-200 transition-colors duration-200 hover:bg-white/8"
+                    onClick={() =>
+                      preserveScrollPosition(listAnchorRef.current, () => setVisibleCount(PAGE_SIZE))
+                    }
+                    type="button"
+                  >
+                    Collapse
+                  </button>
+                ) : null}
+              </div>
             </div>
-            <div className="relative w-full max-w-sm">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="h-11 rounded-[1.15rem] bg-black/25 pl-10"
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    void loadTrash(event.currentTarget.value);
-                  }
-                }}
-                placeholder="Search Trash"
-                value={query}
+
+            <div className="relative overflow-hidden" ref={listAnchorRef}>
+              <TrashTable
+                items={visibleItems}
+                onDeleteForever={handleDeleteForever}
+                onRestore={handleRestore}
+                workingEntityId={workingEntityId}
               />
+              {canShowMore ? (
+                <div className="vanium-fade-bottom pointer-events-none absolute inset-x-0 bottom-0 h-16" />
+              ) : null}
             </div>
           </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {loading ? (
-            <TableSkeleton rows={6} />
-          ) : error ? (
-            <ErrorState
-              description={error}
-              eyebrow="Trash"
-              onAction={() => void loadTrash()}
-              title="Trash could not be loaded"
-            />
-          ) : items.length === 0 ? (
-            <EmptyState
-              description="Your Trash is clear right now."
-              eyebrow="Trash"
-              title="No deleted items"
-            />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Item</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Path</TableHead>
-                  <TableHead>Deleted at</TableHead>
-                  <TableHead className="w-16 text-right">Menu</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="whitespace-normal">
-                      <div className="space-y-2">
-                        <p className="font-semibold text-white">{item.name}</p>
-                        <p className="text-sm text-slate-300">
-                          {item.room ? `Previously lived in ${item.room.name}.` : "Previously lived in personal storage."}
-                        </p>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge className={getEntityTypeBadgeClassName(item.type)}>
-                        {formatEntityType(item.type)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="max-w-sm whitespace-normal text-sm text-slate-300">
-                      {item.path.length > 0 ? formatPath(item.path) : "Original path not available"}
-                    </TableCell>
-                    <TableCell className="whitespace-normal text-sm text-slate-300">
-                      {formatDateTime(item.deleted_at)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <ActionMenu
-                        items={[
-                          {
-                            disabled: workingEntityId === item.id,
-                            icon: RotateCcw,
-                            label: workingEntityId === item.id ? "Restoring..." : "Restore",
-                            onSelect: () => void handleRestore(item),
-                          },
-                          {
-                            destructive: true,
-                            disabled: workingEntityId === item.id,
-                            icon: Trash2,
-                            label: workingEntityId === item.id ? "Deleting..." : "Delete permanently",
-                            onSelect: () => void handlePermanentDelete(item),
-                          },
-                        ]}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+        )}
+      </section>
     </>
   );
 }

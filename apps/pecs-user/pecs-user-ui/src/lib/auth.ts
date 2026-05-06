@@ -1,5 +1,6 @@
 const STORAGE_KEY = "pecs.user.access_token";
 const LEGACY_STORAGE_KEY = "token";
+const REMEMBER_ME_KEY = "vanium.auth.remember_me";
 const AUTH_CHANGE_EVENT = "pecs-auth-change";
 
 export interface SessionClaims {
@@ -16,36 +17,126 @@ function notifyAuthChange() {
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 }
 
-function readStorageValue(key: string): string | null {
+function readLocalStorageValue(key: string): string | null {
   if (typeof window === "undefined") {
     return null;
   }
 
-  return window.localStorage.getItem(key);
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function readSessionStorageValue(key: string): string | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function setLocalStorageValue(key: string, value: string) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage failures and keep runtime stable.
+  }
+}
+
+function setSessionStorageValue(key: string, value: string): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  try {
+    window.sessionStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function removeStorageKey(key: string) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage failures and keep runtime stable.
+  }
+
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // Ignore storage failures and keep runtime stable.
+  }
+}
+
+export function getRememberMePreference(): boolean {
+  const preference = readLocalStorageValue(REMEMBER_ME_KEY);
+
+  if (preference === "true") {
+    return true;
+  }
+
+  return false;
+}
+
+export function setRememberMePreference(rememberMe: boolean) {
+  setLocalStorageValue(REMEMBER_ME_KEY, rememberMe ? "true" : "false");
 }
 
 export function getAuthToken(): string | null {
-  const storedToken = readStorageValue(STORAGE_KEY);
+  const storedToken = readLocalStorageValue(STORAGE_KEY);
   if (storedToken) {
     return storedToken;
   }
 
-  const legacyToken = readStorageValue(LEGACY_STORAGE_KEY);
+  const sessionToken = readSessionStorageValue(STORAGE_KEY);
+  if (sessionToken) {
+    return sessionToken;
+  }
+
+  const legacyToken = readLocalStorageValue(LEGACY_STORAGE_KEY);
   if (legacyToken && typeof window !== "undefined") {
-    window.localStorage.setItem(STORAGE_KEY, legacyToken);
-    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+    setLocalStorageValue(STORAGE_KEY, legacyToken);
+    removeStorageKey(LEGACY_STORAGE_KEY);
   }
 
   return legacyToken;
 }
 
-export function setAuthToken(token: string) {
+export function setAuthToken(token: string, options?: { rememberMe?: boolean }) {
   if (typeof window === "undefined") {
     return;
   }
 
-  window.localStorage.setItem(STORAGE_KEY, token);
-  window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+  const rememberMe = options?.rememberMe ?? getRememberMePreference();
+  setRememberMePreference(rememberMe);
+  removeStorageKey(STORAGE_KEY);
+  removeStorageKey(LEGACY_STORAGE_KEY);
+
+  if (rememberMe) {
+    setLocalStorageValue(STORAGE_KEY, token);
+  } else {
+    const storedInSession = setSessionStorageValue(STORAGE_KEY, token);
+    if (!storedInSession) {
+      setLocalStorageValue(STORAGE_KEY, token);
+    }
+  }
+
   notifyAuthChange();
 }
 
@@ -54,8 +145,8 @@ export function clearAuthToken() {
     return;
   }
 
-  window.localStorage.removeItem(STORAGE_KEY);
-  window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+  removeStorageKey(STORAGE_KEY);
+  removeStorageKey(LEGACY_STORAGE_KEY);
   notifyAuthChange();
 }
 

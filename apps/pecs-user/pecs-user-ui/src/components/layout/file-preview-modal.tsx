@@ -306,7 +306,7 @@ export function FilePreviewModal({ entity, onClose, open }: FilePreviewModalProp
       if (downloadData) {
         triggerBrowserDownload(downloadData.blob, downloadData.fileName);
         toast({
-          title: "Download ready",
+          title: "Download complete",
           description: `${downloadData.fileName} downloaded.`,
           tone: "success",
         });
@@ -317,7 +317,7 @@ export function FilePreviewModal({ entity, onClose, open }: FilePreviewModalProp
       const fileName = response.filename?.trim() || resolvedEntity.name || "download";
       triggerBrowserDownload(response.blob, fileName);
       toast({
-        title: "Download ready",
+        title: "Download complete",
         description: `${fileName} downloaded.`,
         tone: "success",
       });
@@ -335,7 +335,7 @@ export function FilePreviewModal({ entity, onClose, open }: FilePreviewModalProp
   return (
     <div
       className={cn(
-        "fixed inset-0 z-50 flex items-center justify-center bg-[#02060d]/82 px-4 py-6 backdrop-blur-sm transition-opacity duration-[220ms]",
+        "fixed inset-0 z-50 flex items-center justify-center bg-[#02060d]/84 px-4 py-6 backdrop-blur-sm transition-opacity duration-[240ms]",
         entered ? "opacity-100" : "opacity-0",
       )}
       onClick={onClose}
@@ -345,7 +345,7 @@ export function FilePreviewModal({ entity, onClose, open }: FilePreviewModalProp
     >
       <div
         className={cn(
-          "w-full max-w-5xl overflow-hidden rounded-[1.5rem] border border-white/12 bg-[linear-gradient(170deg,rgba(11,23,43,0.98),rgba(9,18,34,0.95))] shadow-[0_40px_120px_-60px_rgba(0,0,0,0.9)] transition-all duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+          "vanium-glass-elevated w-full max-w-5xl overflow-hidden rounded-[1.5rem] transition-all duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
           entered ? "translate-y-0 scale-100" : "translate-y-3 scale-[0.98]",
         )}
         onClick={(event) => event.stopPropagation()}
@@ -355,7 +355,7 @@ export function FilePreviewModal({ entity, onClose, open }: FilePreviewModalProp
               <p className="truncate text-sm font-semibold text-white">
               {resolvedFileName || resolvedEntity.name || "File preview"}
             </p>
-            <p className="mt-1 text-[0.68rem] uppercase tracking-[0.2em] text-orange-300/84">Vanium preview by Vanitech</p>
+            <p className="mt-1 text-[0.68rem] uppercase tracking-[0.2em] text-orange-300/84">File preview</p>
             <p className="mt-1 text-xs text-slate-300">
               {contentType ? contentType : extension ? `${extension.toUpperCase()} file` : "File"}
             </p>
@@ -378,11 +378,11 @@ export function FilePreviewModal({ entity, onClose, open }: FilePreviewModalProp
           </div>
         </div>
 
-        <div className="max-h-[76vh] overflow-auto scroll-smooth p-5">
+        <div className="vanium-scrollbar max-h-[76vh] overflow-auto scroll-smooth p-5">
           {loading ? (
             <div className="space-y-4">
               <div className="h-7 w-52 animate-pulse rounded-full bg-white/10" />
-              <div className="relative h-[58vh] overflow-hidden rounded-[1.2rem] border border-white/10 bg-black/30">
+              <div className="relative h-[58vh] overflow-hidden rounded-[1.2rem] border border-white/10 bg-black/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
                 <div className="absolute inset-0 animate-pulse bg-gradient-to-r from-white/0 via-white/8 to-white/0" />
               </div>
             </div>
@@ -436,11 +436,13 @@ export function FilePreviewModal({ entity, onClose, open }: FilePreviewModalProp
                   </Button>
                 </div>
               </div>
-              <div className="max-h-[62vh] overflow-auto scroll-smooth rounded-[1.2rem] border border-white/10 bg-black/30">
+              <div className="vanium-scrollbar max-h-[62vh] overflow-auto scroll-smooth rounded-[1.2rem] border border-white/10 bg-black/30">
                 <div className="flex min-h-[58vh] items-start justify-center p-6">
                   <img
                     alt={resolvedFileName || resolvedEntity.name}
                     className="max-h-none max-w-full origin-top rounded-[0.9rem] object-contain shadow-[0_20px_80px_-48px_rgba(0,0,0,0.95)] transition-transform duration-200"
+                    decoding="async"
+                    loading="lazy"
                     src={previewUrl}
                     style={{ transform: `scale(${imageZoom})` }}
                   />
@@ -455,7 +457,7 @@ export function FilePreviewModal({ entity, onClose, open }: FilePreviewModalProp
             />
           ) : previewKind === "text" ? (
             <div className="rounded-[1.2rem] border border-white/10 bg-black/30 p-4">
-              <pre className="max-h-[66vh] overflow-auto whitespace-pre-wrap break-words text-sm leading-6 text-slate-200">
+              <pre className="vanium-scrollbar max-h-[66vh] overflow-auto whitespace-pre-wrap break-words text-sm leading-6 text-slate-200">
                 {textContent || "File is empty."}
               </pre>
             </div>

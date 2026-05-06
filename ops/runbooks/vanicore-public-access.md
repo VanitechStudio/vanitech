@@ -88,12 +88,12 @@ Expected local bind:
 
 ## Environment Reference
 - `FRONTEND_PUBLIC_URL=https://vanicore.vanitech.pro`
-- `VITE_API_BASE_URL=http://127.0.0.1:8101` (current safe local/private default)
+- `VITE_API_BASE_URL=/` (recommended same-origin API path via frontend proxy)
 - `BACKEND_CORS_ORIGINS=...,https://vanicore.vanitech.pro`
 
 Important:
-- This frontend currently uses `VITE_API_BASE_URL` directly in browser API calls.
-- If remote users need login over public hostname, keep backend private by using a controlled private path (for example Cloudflare Access/Zero Trust design) instead of opening backend host ports publicly.
+- This frontend uses `VITE_API_BASE_URL` directly in browser API calls.
+- Recommended value is `/` so API requests stay same-origin and route through the frontend proxy to private backend.
 - `api.vanitech.pro` decommission should be planned as a separate controlled change window after Vanium frontend/API integration no longer depends on public API exposure.
 
 ## Rollback

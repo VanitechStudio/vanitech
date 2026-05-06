@@ -196,7 +196,7 @@ export function getRoomRoleBadgeClassName(role?: RoomRole | null): string {
 
 export function formatPath(path: BreadcrumbItem[] = []): string {
   if (path.length === 0) {
-    return "Root";
+    return "My Storage";
   }
 
   return path.map((segment) => segment.name).join(" / ");
